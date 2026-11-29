@@ -2,15 +2,30 @@
   "name": "candidate-eval-ui",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=24.11.1 <25"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "tipe": "tsc --noEmit",
+    "basis-data:generate": "prisma generate",
+    "basis-data:migrasi:dev": "prisma migrate dev",
+    "basis-data:migrasi:deploy": "prisma migrate deploy",
+    "basis-data:validasi": "prisma validate",
+    "basis-data:seed": "prisma db seed",
+    "migrasi:pengguna-json": "tsx infrastruktur/skrip/migrasi-pengguna.ts",
+    "test:integrasi": "tsx pengujian/uji-integrasi-docker.ts",
+    "test": "tsx --test pengujian/validasi-pengguna-lama.test.mjs pengujian/workflow-n8n.test.mjs pengujian/hasil-evaluasi.test.ts pengujian/posisi-pekerjaan.test.ts pengujian/pelamar.test.ts pengujian/lamaran.test.ts pengujian/tinjauan-hr.test.ts pengujian/peluncuran-evaluasi.test.ts pengujian/permintaan-analisis-ai.test.ts pengujian/riwayat-automasi.test.ts pengujian/ekspor-csv.test.ts"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "lucide-react": "^1.40.0",
-    "next": "16.3.4",
+    "next": "^16.4.6",
+    "pg": "^8.23.1",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },
@@ -20,8 +35,19 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.3.4",
+    "eslint-config-next": "^16.4.6",
+    "prisma": "^7.10.1",
     "tailwindcss": "^4",
+    "tsx": "^4.23.15",
     "typescript": "^5"
+  },
+  "overrides": {
+    "effect": "3.22.5"
+  },
+  "allowScripts": {
+    "@prisma/engines@7.10.1": true,
+    "esbuild@0.28.2": true,
+    "prisma@7.10.1": true,
+    "unrs-resolver@1.12.2": true
   }
 }

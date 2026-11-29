@@ -1,0 +1,94 @@
+{
+  "id": "784e6ffc-96bb-48ac-9e03-3b731764723a",
+  "name": "Penanganan Kesalahan Automasi",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a0b78676-1183-4ee9-9e86-5a9ca71ff7a0",
+      "name": "Pemicu Kesalahan",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.all().map(({ json }) => {\n  const alur = json.workflow && typeof json.workflow === 'object' ? json.workflow : {};\n  const eksekusi = json.execution && typeof json.execution === 'object' ? json.execution : {};\n  const idAlur = typeof alur.id === 'string' ? alur.id : 'workflow-tidak-diketahui';\n  const idEksekusi = eksekusi.id === undefined || eksekusi.id === null ? 'eksekusi-tidak-diketahui' : String(eksekusi.id);\n  return {\n    json: {\n      namaAlurKerja: typeof alur.name === 'string' ? alur.name.slice(0, 160) : 'Workflow tidak diketahui',\n      idKorelasi: `korelasi-n8n:${idAlur}:${idEksekusi}`.slice(0, 128),\n      idEksekusiN8n: idEksekusi.slice(0, 128),\n      kunciIdempotensi: `kesalahan-n8n:${idAlur}:${idEksekusi}`.slice(0, 128),\n      status: 'GAGAL',\n      kodeKesalahan: 'KESALAHAN_INTERNAL'\n    }\n  };\n});"
+      },
+      "id": "db676239-c2da-4a5a-a845-01894eb9397c",
+      "name": "Susun Ringkasan Kesalahan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://aplikasi:3000/api/automasi/riwayat",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "5c032a30-0e61-4d7b-a5aa-57d13e471dbf",
+      "name": "Catat Kegagalan Workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "45f83d6e-b4c7-4e6f-a887-b34e98ca6595",
+          "name": "Token Internal Aplikasi (konfigurasi manual)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Pemicu Kesalahan": {
+      "main": [
+        [
+          {
+            "node": "Susun Ringkasan Kesalahan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Susun Ringkasan Kesalahan": {
+      "main": [
+        [
+          {
+            "node": "Catat Kegagalan Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "944437f1-aefd-455e-b5c9-92a4d93142e1",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

@@ -1,0 +1,140 @@
+name: sistem-evaluasi-pelamar
+
+services:
+  basis-data:
+    build:
+      context: ./infrastruktur/postgresql
+    environment:
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:?Atur POSTGRES_ADMIN_USER di .env}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Atur POSTGRES_ADMIN_PASSWORD di .env}
+      POSTGRES_DB: postgres
+      APP_DB_NAME: ${APP_DB_NAME:-evaluasi_pelamar}
+      APP_MIGRATOR_USER: ${APP_MIGRATOR_USER:-evaluasi_migrator}
+      APP_MIGRATOR_PASSWORD: ${APP_MIGRATOR_PASSWORD:?Atur APP_MIGRATOR_PASSWORD di .env}
+      APP_DB_USER: ${APP_DB_USER:-evaluasi_aplikasi}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Atur APP_DB_PASSWORD di .env}
+      N8N_DB_NAME: ${N8N_DB_NAME:-automasi_n8n}
+      N8N_DB_USER: ${N8N_DB_USER:-automasi_n8n}
+      N8N_DB_PASSWORD: ${N8N_DB_PASSWORD:?Atur N8N_DB_PASSWORD di .env}
+      TZ: ${TIMEZONE:-Asia/Jakarta}
+    volumes:
+      - volume-basis-data:/var/lib/postgresql
+    networks:
+      - jaringan-evaluasi-pelamar
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  migrasi:
+    build:
+      context: .
+      target: migrator
+    environment:
+      DATABASE_URL: postgresql://${APP_MIGRATOR_USER:-evaluasi_migrator}:${APP_MIGRATOR_PASSWORD:?Atur APP_MIGRATOR_PASSWORD di .env}@basis-data:5432/${APP_DB_NAME:-evaluasi_pelamar}?schema=public
+      BERKAS_PENGGUNA_LAMA: /workspace/.data/users.json
+      INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME:-}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:-}
+    volumes:
+      - ./.data:/workspace/.data:ro
+    depends_on:
+      basis-data:
+        condition: service_healthy
+    networks:
+      - jaringan-evaluasi-pelamar
+    restart: "no"
+
+  aplikasi:
+    build:
+      context: .
+      target: runtime
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${APP_DB_USER:-evaluasi_aplikasi}:${APP_DB_PASSWORD:?Atur APP_DB_PASSWORD di .env}@basis-data:5432/${APP_DB_NAME:-evaluasi_pelamar}?schema=public
+      SESSION_SECRET: ${SESSION_SECRET:?Atur SESSION_SECRET di .env}
+      N8N_WEBHOOK_URL: http://automasi:5678/webhook/evaluasi-cv
+      N8N_WEBHOOK_TOKEN: ${N8N_WEBHOOK_TOKEN:?Atur N8N_WEBHOOK_TOKEN di .env}
+      INTERNAL_APPLICATION_URL: http://aplikasi:3000
+      DOCUMENT_STORAGE_PATH: /app/storage/documents
+      AI_PROVIDER_URL: ${AI_PROVIDER_URL:-}
+      AI_PROVIDER_API_KEY: ${AI_PROVIDER_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      TZ: ${TIMEZONE:-Asia/Jakarta}
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - volume-dokumen-pelamar:/app/storage/documents
+    depends_on:
+      basis-data:
+        condition: service_healthy
+      migrasi:
+        condition: service_completed_successfully
+    networks:
+      - jaringan-evaluasi-pelamar
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/kesehatan').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  automasi:
+    image: docker.n8n.io/n8nio/n8n:2.49.8
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: basis-data
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: ${N8N_DB_NAME:-automasi_n8n}
+      DB_POSTGRESDB_USER: ${N8N_DB_USER:-automasi_n8n}
+      DB_POSTGRESDB_PASSWORD: ${N8N_DB_PASSWORD:?Atur N8N_DB_PASSWORD di .env}
+      DB_POSTGRESDB_SCHEMA: public
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Atur N8N_ENCRYPTION_KEY di .env}
+      N8N_HOST: 0.0.0.0
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+      N8N_EDITOR_BASE_URL: ${N8N_EDITOR_URL:-http://localhost:5678}
+      WEBHOOK_URL: ${N8N_EDITOR_URL:-http://localhost:5678}/
+      GENERIC_TIMEZONE: ${TIMEZONE:-Asia/Jakarta}
+      TZ: ${TIMEZONE:-Asia/Jakarta}
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_RUNNERS_ENABLED: "true"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: 336
+      EXECUTIONS_DATA_PRUNE_MAX_COUNT: 10000
+      EXECUTIONS_DATA_SAVE_ON_ERROR: none
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: none
+      EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS: "false"
+    ports:
+      - "127.0.0.1:5678:5678"
+    volumes:
+      - volume-automasi:/home/node/.n8n
+    depends_on:
+      basis-data:
+        condition: service_healthy
+    networks:
+      - jaringan-evaluasi-pelamar
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+    restart: unless-stopped
+
+networks:
+  jaringan-evaluasi-pelamar:
+    name: jaringan-evaluasi-pelamar
+
+volumes:
+  volume-basis-data:
+    name: volume-basis-data
+  volume-automasi:
+    name: volume-automasi
+  volume-dokumen-pelamar:
+    name: volume-dokumen-pelamar

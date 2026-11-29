@@ -1,0 +1,116 @@
+{
+  "id": "73c3157a-7738-4bcf-a69a-80796f4d0de7",
+  "name": "Pengiriman Notifikasi Keputusan HR (Test Sink)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "notifikasi-keputusan-hr",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "8bc145e5-61d0-41fb-8d35-c87dd2beb9db",
+      "name": "Terima Permintaan Notifikasi HR",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [240, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "45f83d6e-b4c7-4e6f-a887-b34e98ca6595",
+          "name": "Token Internal Aplikasi (konfigurasi manual)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;\nconst kunci = /^[A-Za-z0-9._:-]{16,128}$/;\nreturn $input.all().map(({ json }) => {\n  const body = json.body;\n  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Permintaan notifikasi tidak valid.');\n  if (typeof body.idLamaran !== 'string' || !uuid.test(body.idLamaran)) throw new Error('Identifier lamaran tidak valid.');\n  if (body.keputusan !== 'DITERIMA' && body.keputusan !== 'DITOLAK') throw new Error('Keputusan HR belum final.');\n  if (typeof body.idKorelasi !== 'string' || !kunci.test(body.idKorelasi)) throw new Error('ID korelasi tidak valid.');\n  if (typeof body.kunciIdempotensi !== 'string' || !kunci.test(body.kunciIdempotensi)) throw new Error('Kunci idempotensi tidak valid.');\n  return { json: { idLamaran: body.idLamaran.toLowerCase(), keputusan: body.keputusan, idKorelasi: body.idKorelasi, kunciIdempotensi: body.kunciIdempotensi } };\n});"
+      },
+      "id": "57da1db8-1044-4949-98c5-ecf3f57b9e8e",
+      "name": "Validasi Keputusan HR",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://aplikasi:3000/api/automasi/tinjauan/' + $('Validasi Keputusan HR').first().json.idLamaran }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "232cc429-cbc6-4538-a6fb-00e2790ceb33",
+      "name": "Verifikasi Keputusan Tersimpan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "45f83d6e-b4c7-4e6f-a887-b34e98ca6595",
+          "name": "Token Internal Aplikasi (konfigurasi manual)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const permintaan = $('Validasi Keputusan HR').first().json;\nconst tinjauan = $input.first().json.tinjauan;\nif (!tinjauan || tinjauan.idLamaran !== permintaan.idLamaran || tinjauan.keputusan !== permintaan.keputusan || (tinjauan.keputusan !== 'DITERIMA' && tinjauan.keputusan !== 'DITOLAK')) throw new Error('Keputusan HR belum tersimpan atau tidak cocok.');\nreturn [{ json: { idLamaran: permintaan.idLamaran, keputusan: tinjauan.keputusan, idKorelasi: permintaan.idKorelasi, status: 'TEST_SINK_TIDAK_MENGIRIM', pesan: 'Uji sink lokal; tidak ada notifikasi yang dikirim.' } }];"
+      },
+      "id": "b9117436-b9d0-45bb-a1ec-8105e67fedba",
+      "name": "Catat pada Sink Uji Lokal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 300]
+    }
+  ],
+  "connections": {
+    "Terima Permintaan Notifikasi HR": {
+      "main": [
+        [
+          {
+            "node": "Validasi Keputusan HR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validasi Keputusan HR": {
+      "main": [
+        [
+          {
+            "node": "Verifikasi Keputusan Tersimpan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verifikasi Keputusan Tersimpan": {
+      "main": [
+        [
+          {
+            "node": "Catat pada Sink Uji Lokal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none"
+  },
+  "versionId": "f57c62a6-066c-470a-80c2-68ad5ed3b4c7",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

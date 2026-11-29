@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AppProvider } from "../components/AppProvider";
+import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -7,12 +7,10 @@ export const metadata: Metadata = {
   description: "Sistem evaluasi CV berbasis AI",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="id" className="h-full antialiased" data-scroll-behavior="smooth">
-      <body className="min-h-screen">
-        <AppProvider>{children}</AppProvider>
-      </body>
+    <html lang="id" className="h-full antialiased">
+      <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );
 }

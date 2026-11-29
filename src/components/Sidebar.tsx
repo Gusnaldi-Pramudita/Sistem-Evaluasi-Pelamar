@@ -4,21 +4,27 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BarChart3, BriefcaseBusiness, CircleHelp, FileUp, LayoutDashboard, LogOut, Settings, UsersRound, X } from "lucide-react";
 import { useAppData } from "./AppProvider";
+import type { Permission, UserView } from "../lib/permissions";
 
 const navigation = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/evaluasi", label: "Evaluasi CV", icon: FileUp },
-  { href: "/ringkasan", label: "Ringkasan Hasil", icon: BarChart3 },
-  { href: "/users", label: "Manajemen User", icon: UsersRound },
-];
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, permission: "dashboard:view" },
+  { href: "/evaluasi", label: "Evaluasi CV", icon: FileUp, permission: "evaluation:view" },
+  { href: "/ringkasan", label: "Ringkasan Hasil", icon: BarChart3, permission: "summary:view" },
+  { href: "/users", label: "Manajemen User", icon: UsersRound, permission: "users:manage" },
+] satisfies { href: string; label: string; icon: typeof LayoutDashboard; permission: Permission }[];
 
 interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
   onLogout: () => void;
+  user: UserView;
 }
 
-export default function Sidebar({ isOpen, onClose, onLogout }: SidebarProps) {
+function getInitials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("");
+}
+
+export default function Sidebar({ isOpen, onClose, onLogout, user }: SidebarProps) {
   const pathname = usePathname();
   const { applicants } = useAppData();
 
@@ -37,7 +43,7 @@ export default function Sidebar({ isOpen, onClose, onLogout }: SidebarProps) {
       </div>
       <nav aria-label="Navigasi utama" className="mt-7 flex-1 space-y-1 px-3">
         <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">Menu utama</p>
-        {navigation.map(({ href, label, icon: Icon }) => {
+        {navigation.filter(({ permission }) => user.permissions.includes(permission)).map(({ href, label, icon: Icon }) => {
           const active = pathname === href;
           return (
             <Link
@@ -56,9 +62,9 @@ export default function Sidebar({ isOpen, onClose, onLogout }: SidebarProps) {
       </nav>
       <nav aria-label="Bantuan dan pengaturan" className="space-y-1 px-3">
         {[
-          { href: "/pengaturan", label: "Pengaturan", icon: Settings },
-          { href: "/bantuan", label: "Bantuan", icon: CircleHelp },
-        ].map(({ href, label, icon: Icon }) => (
+          { href: "/pengaturan", label: "Pengaturan", icon: Settings, permission: "settings:view" },
+          { href: "/bantuan", label: "Bantuan", icon: CircleHelp, permission: "help:view" },
+        ].filter(({ permission }) => user.permissions.includes(permission as Permission)).map(({ href, label, icon: Icon }) => (
           <Link
             aria-current={pathname === href ? "page" : undefined}
             className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold transition ${pathname === href ? "bg-indigo-50 text-indigo-700" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"}`}
@@ -77,8 +83,8 @@ export default function Sidebar({ isOpen, onClose, onLogout }: SidebarProps) {
       </div>
       <div className="border-t border-slate-100 p-4">
         <div className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-full bg-violet-100 text-sm font-bold text-violet-700">AD</span>
-          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-slate-800">Administrator</span><span className="block text-xs text-slate-400">Super Admin</span></span>
+          <span className="grid size-10 place-items-center rounded-full bg-violet-100 text-sm font-bold text-violet-700">{getInitials(user.name)}</span>
+          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-slate-800">{user.name}</span><span className="block text-xs text-slate-400">{user.role}</span></span>
           <button aria-label="Keluar" className="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600" onClick={onLogout} type="button"><LogOut size={17} /></button>
         </div>
       </div>

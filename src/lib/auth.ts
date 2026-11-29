@@ -1,70 +1,81 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import type { Permission, UserView } from "./permissions";
+import { getSessionSecret, getUserById, type StoredUser } from "./user-store";
 
 const sessionDurationSeconds = 8 * 60 * 60;
 
-function getAuthConfig() {
-  const username = process.env.ADMIN_USERNAME;
-  const password = process.env.ADMIN_PASSWORD;
-  const secret = process.env.SESSION_SECRET;
-  if (!username || !password || !secret || secret.length < 32) return null;
-  return { username, password, secret };
+type SessionClaims = {
+  userId: string;
+  sessionVersion: number;
+  expiresAt: number;
+};
+
+function safeEqual(left: Buffer, right: Buffer) {
+  return left.length === right.length && timingSafeEqual(left, right);
 }
 
-function safeEqual(left: string, right: string) {
-  const leftBuffer = Buffer.from(left);
-  const rightBuffer = Buffer.from(right);
-  return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer);
-}
-
-export function isAuthConfigured() {
-  return getAuthConfig() !== null;
-}
-
-export function verifyCredentials(username: string, password: string) {
-  const config = getAuthConfig();
-  return config !== null &&
-    safeEqual(username, config.username) &&
-    safeEqual(password, config.password);
-}
-
-export function createSessionToken(username: string) {
-  const config = getAuthConfig();
-  if (!config) throw new Error("Admin authentication is not configured.");
-
+export async function createSessionToken(user: Pick<StoredUser, "id" | "sessionVersion">) {
   const expiresAt = Math.floor(Date.now() / 1000) + sessionDurationSeconds;
-  const payload = `${username}:${expiresAt}`;
-  const signature = createHmac("sha256", config.secret).update(payload).digest("base64url");
+  const payload = Buffer.from(JSON.stringify({
+    userId: user.id,
+    sessionVersion: user.sessionVersion,
+    expiresAt,
+  } satisfies SessionClaims)).toString("base64url");
+  const signature = createHmac("sha256", await getSessionSecret()).update(payload).digest("base64url");
+  return { token: `${payload}.${signature}`, maxAge: sessionDurationSeconds };
+}
+
+export async function getSessionUser(token: string | undefined) {
+  if (!token) return null;
+  const [payload, signature, extra] = token.split(".");
+  if (!payload || !signature || extra) return null;
+
+  const expected = createHmac("sha256", await getSessionSecret()).update(payload).digest();
+  const actual = Buffer.from(signature, "base64url");
+  if (!safeEqual(actual, expected)) return null;
+
+  let claims: SessionClaims;
+  try {
+    claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as SessionClaims;
+  } catch {
+    return null;
+  }
+  if (
+    typeof claims.userId !== "string" ||
+    !Number.isInteger(claims.sessionVersion) ||
+    !Number.isInteger(claims.expiresAt) ||
+    claims.expiresAt <= Date.now() / 1000
+  ) return null;
+
+  const user = await getUserById(claims.userId);
+  if (!user || !user.active || user.sessionVersion !== claims.sessionVersion) return null;
+  return user;
+}
+
+export async function getCurrentUser() {
+  const token = (await cookies()).get("seleva_session")?.value;
+  return getSessionUser(token);
+}
+
+export function toUserView(user: StoredUser): UserView {
   return {
-    token: `${Buffer.from(payload).toString("base64url")}.${signature}`,
-    maxAge: sessionDurationSeconds,
+    id: user.id,
+    username: user.username,
+    name: user.name,
+    role: user.role,
+    permissions: user.permissions,
+    active: user.active,
+    mustChangePassword: user.mustChangePassword,
+    createdAt: user.createdAt,
   };
 }
 
-export function verifySessionToken(token: string | undefined) {
-  const config = getAuthConfig();
-  if (!config || !token) return false;
-
-  const [encodedPayload, signature, extra] = token.split(".");
-  if (!encodedPayload || !signature || extra) return false;
-
-  let payload: string;
-  try {
-    payload = Buffer.from(encodedPayload, "base64url").toString("utf8");
-  } catch {
-    return false;
-  }
-  const separator = payload.lastIndexOf(":");
-  if (separator <= 0) return false;
-  const username = payload.slice(0, separator);
-  const expiresAt = Number(payload.slice(separator + 1));
-  if (username !== config.username || !Number.isInteger(expiresAt) || expiresAt <= Date.now() / 1000) return false;
-
-  const expected = createHmac("sha256", config.secret).update(payload).digest();
-  let actual: Buffer;
-  try {
-    actual = Buffer.from(signature, "base64url");
-  } catch {
-    return false;
-  }
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
+export async function requirePermission(permission: Permission) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (user.mustChangePassword) redirect("/ganti-password");
+  if (!user.permissions.includes(permission)) redirect("/forbidden");
+  return user;
 }

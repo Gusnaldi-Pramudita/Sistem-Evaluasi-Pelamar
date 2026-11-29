@@ -1,0 +1,302 @@
+{
+  "id": "70dd149b-48b0-4b9e-b88b-ff0ab2d214e1",
+  "name": "Penerimaan Lamaran",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "evaluasi-cv",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "af0219c0-5ef5-4e26-a09e-964cf08fa941",
+      "name": "Terima Permintaan Evaluasi",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [240, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "45f83d6e-b4c7-4e6f-a887-b34e98ca6595",
+          "name": "Token Internal Aplikasi (konfigurasi manual)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;\nconst kunci = /^[A-Za-z0-9._:-]{16,128}$/;\nreturn $input.all().map(({ json }) => {\n  const body = json.body;\n  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Bentuk permintaan evaluasi tidak valid.');\n  if (Object.keys(body).some((field) => !['idLamaran', 'idKorelasi', 'kunciIdempotensi'].includes(field))) throw new Error('Permintaan evaluasi memuat kolom yang tidak didukung.');\n  if (typeof body.idLamaran !== 'string' || !uuid.test(body.idLamaran)) throw new Error('Identifier lamaran tidak valid.');\n  if (typeof body.idKorelasi !== 'string' || !kunci.test(body.idKorelasi)) throw new Error('ID korelasi tidak valid.');\n  if (typeof body.kunciIdempotensi !== 'string' || !kunci.test(body.kunciIdempotensi)) throw new Error('Kunci idempotensi tidak valid.');\n  return { json: { idLamaran: body.idLamaran.toLowerCase(), idKorelasi: body.idKorelasi, kunciIdempotensi: body.kunciIdempotensi, waktuMulai: new Date().toISOString() } };\n});"
+      },
+      "id": "f6950e55-634d-446d-827c-8a8ca89a5c3a",
+      "name": "Validasi Permintaan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 300],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://aplikasi:3000/api/automasi/lamaran/' + $('Validasi Permintaan').first().json.idLamaran }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "820dd0a1-0e91-4c06-a52a-7ac0b1c29f5c",
+      "name": "Ambil Data Lamaran",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 300],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "45f83d6e-b4c7-4e6f-a887-b34e98ca6595",
+          "name": "Token Internal Aplikasi (konfigurasi manual)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://aplikasi:3000/api/automasi/lamaran/' + $('Validasi Permintaan').first().json.idLamaran + '/dokumen' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          },
+          "timeout": 60000
+        }
+      },
+      "id": "1a742d42-c9eb-4543-987d-50b5292e17ad",
+      "name": "Unduh Dokumen CV",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 300],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "45f83d6e-b4c7-4e6f-a887-b34e98ca6595",
+          "name": "Token Internal Aplikasi (konfigurasi manual)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "data",
+        "options": {
+          "joinPages": true,
+          "keepSource": "json",
+          "maxPages": 100
+        }
+      },
+      "id": "889d40dc-586b-472f-9268-25262601b00e",
+      "name": "Ekstraksi Teks CV",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [1200, 300],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const { waktuMulai, ...permintaan } = $('Validasi Permintaan').first().json;\nconst dataLamaran = $('Ambil Data Lamaran').first().json.lamaran;\nconst teksCv = $input.first().json.text;\nif (!dataLamaran || !dataLamaran.posisi || typeof teksCv !== 'string' || !teksCv.trim()) throw new Error('Teks CV atau konteks posisi tidak tersedia.');\nif (teksCv.length > 180000) throw new Error('Teks CV melebihi batas pemrosesan yang diizinkan.');\nreturn [{ json: { ...permintaan, cvText: teksCv, posisi: dataLamaran.posisi } }];"
+      },
+      "id": "ee10e948-2b9c-455b-a550-974668810bbf",
+      "name": "Susun Permintaan Analisis",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1440, 300],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://aplikasi:3000/api/automasi/evaluasi-ai",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 70000
+        }
+      },
+      "id": "01c3b011-57e5-4ec1-a391-b3017e15da96",
+      "name": "Jalankan Analisis Kualifikasi AI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1680, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "45f83d6e-b4c7-4e6f-a887-b34e98ca6595",
+          "name": "Token Internal Aplikasi (konfigurasi manual)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const data = $input.first().json;\nconst hasil = data.hasil;\nif (!hasil || typeof hasil !== 'object' || Array.isArray(hasil)) throw new Error('Respons AI tidak memuat objek hasil.');\nif (typeof hasil.ringkasan_ai !== 'string' || !hasil.ringkasan_ai.trim() || typeof hasil.evaluasi_lengkap !== 'string' || !hasil.evaluasi_lengkap.trim()) throw new Error('Ringkasan AI tidak valid.');\nfor (const field of ['kelebihan', 'kekurangan', 'informasi_belum_tersedia', 'pertanyaan_wawancara']) {\n  if (!Array.isArray(hasil[field]) || hasil[field].length > 50 || hasil[field].some((item) => typeof item !== 'string' || !item.trim() || item.length > 4000)) throw new Error('Daftar bukti AI tidak valid.');\n}\nconst { waktuMulai, ...permintaan } = $('Validasi Permintaan').first().json;\nreturn [{ json: { ...permintaan, idEksekusiN8n: String($execution.id), hasil, penyediaModel: data.penyediaModel, namaModel: data.namaModel } }];"
+      },
+      "id": "34d3176a-9b35-4c89-8d16-0b3dcc854caa",
+      "name": "Validasi Respons AI",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1920, 300],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://aplikasi:3000/api/evaluasi/hasil",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "5c41fa61-1872-4c5d-84a4-e5c21fb5c171",
+      "name": "Simpan Hasil Evaluasi",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2160, 300],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "45f83d6e-b4c7-4e6f-a887-b34e98ca6595",
+          "name": "Token Internal Aplikasi (konfigurasi manual)"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const permintaan = $('Validasi Permintaan').first().json;\nconst kunci = /^[A-Za-z0-9._:-]{16,128}$/;\nif (!permintaan || typeof permintaan.idLamaran !== 'string' || !kunci.test(permintaan.idKorelasi) || !kunci.test(permintaan.kunciIdempotensi)) return [];\nconst data = $input.first().json;\nconst rincian = data.error && typeof data.error.message === 'string' ? data.error.message : '';\nconst kodeKesalahan = /timeout|timed out/i.test(rincian) ? 'LAYANAN_AI_TIMEOUT' : 'KESALAHAN_INTERNAL';\nreturn [{ json: { idLamaran: permintaan.idLamaran, idKorelasi: permintaan.idKorelasi, kunciIdempotensi: permintaan.kunciIdempotensi, idEksekusiN8n: String($execution.id), namaAlurKerja: 'Penerimaan Lamaran', status: 'GAGAL', kodeKesalahan } }];"
+      },
+      "id": "472f9278-8ee8-44c3-9a37-c35b4f1c2705",
+      "name": "Susun Status Kegagalan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1680, 620]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://aplikasi:3000/api/automasi/riwayat",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "074f8f64-d405-4310-b108-a24871835ac5",
+      "name": "Catat Kegagalan Automasi",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1920, 620],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "45f83d6e-b4c7-4e6f-a887-b34e98ca6595",
+          "name": "Token Internal Aplikasi (konfigurasi manual)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Terima Permintaan Evaluasi": {
+      "main": [[{ "node": "Validasi Permintaan", "type": "main", "index": 0 }]]
+    },
+    "Validasi Permintaan": {
+      "main": [
+        [{ "node": "Ambil Data Lamaran", "type": "main", "index": 0 }],
+        [{ "node": "Susun Status Kegagalan", "type": "main", "index": 0 }]
+      ]
+    },
+    "Ambil Data Lamaran": {
+      "main": [
+        [{ "node": "Unduh Dokumen CV", "type": "main", "index": 0 }],
+        [{ "node": "Susun Status Kegagalan", "type": "main", "index": 0 }]
+      ]
+    },
+    "Unduh Dokumen CV": {
+      "main": [
+        [{ "node": "Ekstraksi Teks CV", "type": "main", "index": 0 }],
+        [{ "node": "Susun Status Kegagalan", "type": "main", "index": 0 }]
+      ]
+    },
+    "Ekstraksi Teks CV": {
+      "main": [
+        [{ "node": "Susun Permintaan Analisis", "type": "main", "index": 0 }],
+        [{ "node": "Susun Status Kegagalan", "type": "main", "index": 0 }]
+      ]
+    },
+    "Susun Permintaan Analisis": {
+      "main": [
+        [{ "node": "Jalankan Analisis Kualifikasi AI", "type": "main", "index": 0 }],
+        [{ "node": "Susun Status Kegagalan", "type": "main", "index": 0 }]
+      ]
+    },
+    "Jalankan Analisis Kualifikasi AI": {
+      "main": [
+        [{ "node": "Validasi Respons AI", "type": "main", "index": 0 }],
+        [{ "node": "Susun Status Kegagalan", "type": "main", "index": 0 }]
+      ]
+    },
+    "Validasi Respons AI": {
+      "main": [
+        [{ "node": "Simpan Hasil Evaluasi", "type": "main", "index": 0 }],
+        [{ "node": "Susun Status Kegagalan", "type": "main", "index": 0 }]
+      ]
+    },
+    "Simpan Hasil Evaluasi": {
+      "main": [
+        [],
+        [{ "node": "Susun Status Kegagalan", "type": "main", "index": 0 }]
+      ]
+    },
+    "Susun Status Kegagalan": {
+      "main": [[{ "node": "Catat Kegagalan Automasi", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "784e6ffc-96bb-48ac-9e03-3b731764723a",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none"
+  },
+  "versionId": "87f06755-59c4-48d0-8d0d-b5fa28c164f7",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

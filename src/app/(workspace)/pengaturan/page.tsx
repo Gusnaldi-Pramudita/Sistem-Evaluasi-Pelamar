@@ -1,4 +1,7 @@
-export default function PengaturanPage() {
+import { requirePermission } from "../../../lib/auth";
+
+export default async function PengaturanPage() {
+  await requirePermission("settings:view");
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <header>

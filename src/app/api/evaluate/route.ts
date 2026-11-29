@@ -1,68 +1,93 @@
-import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { verifySessionToken } from "../../../lib/auth";
+import { NextResponse } from "next/server";
+import { getSessionUser } from "../../../lib/auth";
+import { validasiHasilEvaluasi } from "../../../validasi/hasil-evaluasi";
 
-const webhookUrl = process.env.N8N_WEBHOOK_URL ?? "http://localhost:5678/webhook-test/evaluasi-cv";
-const maxUploadBytes = 4 * 1024 * 1024;
-const maxRequestBytes = 4.5 * 1024 * 1024;
+const urlWebhook = process.env.N8N_WEBHOOK_URL;
+const tokenWebhook = process.env.N8N_WEBHOOK_TOKEN;
+const batasUkuranUnggahByte = 4 * 1024 * 1024;
+const batasUkuranPermintaanByte = 4.5 * 1024 * 1024;
+const batasWaktuWebhookMilidetik = 30_000;
 
-export async function POST(request: Request) {
+export async function POST(permintaan: Request) {
+  const tokenSesi = (await cookies()).get("seleva_session")?.value;
+  const pengguna = await getSessionUser(tokenSesi);
+  if (!pengguna) return NextResponse.json({ error: "Autentikasi diperlukan." }, { status: 401 });
+  if (pengguna.mustChangePassword) return NextResponse.json({ error: "Ganti password awal sebelum menggunakan workspace." }, { status: 403 });
+  if (!pengguna.permissions.includes("evaluation:submit")) {
+    return NextResponse.json({ error: "Akun tidak memiliki izin mengirim evaluasi." }, { status: 403 });
+  }
+  if (!urlWebhook || !tokenWebhook) {
+    return NextResponse.json({ error: "Konfigurasi webhook evaluasi belum lengkap." }, { status: 503 });
+  }
+
+  const panjangKonten = Number(permintaan.headers.get("content-length"));
+  if (Number.isFinite(panjangKonten) && panjangKonten > batasUkuranPermintaanByte) {
+    return NextResponse.json({ error: "Ukuran request melebihi batas upload 4 MB." }, { status: 413 });
+  }
+
   try {
-    const session = (await cookies()).get("seleva_session")?.value;
-    if (!verifySessionToken(session)) {
-      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    const formulir = await permintaan.formData();
+    const berkas = formulir.get("cv_file");
+    const posisi = formulir.get("posisi");
+    if (!(berkas instanceof File) || typeof posisi !== "string" || !posisi.trim()) {
+      return NextResponse.json({ error: "Sertakan posisi dan satu file CV PDF." }, { status: 400 });
+    }
+    if (!berkas.name.toLowerCase().endsWith(".pdf") || (berkas.type && berkas.type !== "application/pdf")) {
+      return NextResponse.json({ error: "File yang diunggah harus berformat PDF." }, { status: 400 });
+    }
+    if (!berkas.size || berkas.size > batasUkuranUnggahByte) {
+      return NextResponse.json({ error: "PDF tidak boleh kosong dan maksimal berukuran 4 MB." }, { status: 413 });
+    }
+    const awalanPdf = new Uint8Array(await berkas.slice(0, 5).arrayBuffer());
+    if (new TextDecoder().decode(awalanPdf) !== "%PDF-") {
+      return NextResponse.json({ error: "Isi berkas tidak terdeteksi sebagai dokumen PDF." }, { status: 400 });
     }
 
-    const contentLength = Number(request.headers.get("content-length"));
-    if (contentLength > maxRequestBytes) {
-      return NextResponse.json({ error: "Total request exceeds the 4 MB upload limit" }, { status: 413 });
-    }
-
-    let body: BodyInit;
-    const headers: HeadersInit = { Accept: "application/json" };
-    if (request.headers.get("content-type")?.includes("multipart/form-data")) {
-      const form = await request.formData();
-      const file = form.get("cv_file");
-      const position = form.get("posisi");
-      if (!(file instanceof File) || typeof position !== "string" || !position.trim()) {
-        return NextResponse.json({ error: "Provide a position and one CV PDF file" }, { status: 400 });
-      }
-      if (!file.name.toLowerCase().endsWith(".pdf") || (file.type && file.type !== "application/pdf")) {
-        return NextResponse.json({ error: "The uploaded file must be a PDF" }, { status: 400 });
-      }
-      if (file.size === 0 || file.size > maxUploadBytes) {
-        return NextResponse.json({ error: "The PDF must not be empty or exceed 4 MB" }, { status: 413 });
-      }
-
-      const webhookForm = new FormData();
-      webhookForm.append("posisi", position);
-      webhookForm.append("cv_file", file, file.name);
-      body = webhookForm;
-    } else {
-      body = JSON.stringify(await request.json());
-      headers["Content-Type"] = "application/json";
-    }
-
-    let response: Response;
+    const formulirWebhook = new FormData();
+    formulirWebhook.append("posisi", posisi.trim());
+    formulirWebhook.append("cv_file", berkas, berkas.name);
+    let respons: Response;
     try {
-      response = await fetch(webhookUrl, { method: "POST", headers, body, cache: "no-store" });
+      respons = await fetch(urlWebhook, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "X-Webhook-Token": tokenWebhook,
+        },
+        body: formulirWebhook,
+        cache: "no-store",
+        signal: AbortSignal.timeout(batasWaktuWebhookMilidetik),
+      });
     } catch (error) {
-      const detail = error instanceof Error ? error.message : "Unknown connection error";
-      return NextResponse.json({ error: "Unable to connect to the n8n webhook", detail }, { status: 502 });
+      if (error instanceof Error && error.name === "TimeoutError") {
+        return NextResponse.json({ error: "Webhook n8n melewati batas waktu respons." }, { status: 504 });
+      }
+      return NextResponse.json({ error: "Tidak dapat terhubung ke webhook n8n." }, { status: 502 });
     }
 
-    const text = await response.text();
-    let data: unknown = text;
-    try { data = JSON.parse(text); } catch { /* n8n may return plain text */ }
-    if (!response.ok) {
-      return NextResponse.json({
-        error: "Webhook returned an error",
-        detail: typeof data === "string" ? data : JSON.stringify(data),
-      }, { status: response.status });
+    const teksRespons = await respons.text();
+    let data: unknown = teksRespons;
+    try {
+      data = JSON.parse(teksRespons);
+    } catch {
+      // n8n dapat mengembalikan teks biasa.
     }
-    return NextResponse.json(data);
+    if (!respons.ok) {
+      return NextResponse.json({
+        error: "Webhook mengembalikan kesalahan.",
+      }, { status: respons.status });
+    }
+    try {
+      return NextResponse.json(validasiHasilEvaluasi(data));
+    } catch {
+      return NextResponse.json(
+        { error: "Webhook tidak mengembalikan bukti evaluasi terstruktur yang valid." },
+        { status: 502 },
+      );
+    }
   } catch (error) {
-    const detail = error instanceof Error ? error.message : "Unknown request error";
-    return NextResponse.json({ error: "Unable to process evaluation request", detail }, { status: 400 });
+    const rincian = error instanceof Error ? error.message : "Kesalahan permintaan tidak diketahui.";
+    return NextResponse.json({ error: "Permintaan evaluasi tidak dapat diproses.", detail: rincian }, { status: 400 });
   }
 }

@@ -1,0 +1,232 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum StatusLamaran {
+  MENUNGGU
+  SEDANG_DIPROSES
+  MENUNGGU_TINJAUAN_HR
+  DIJADWALKAN_WAWANCARA
+  DITERIMA
+  DITOLAK
+}
+
+enum StatusDokumen {
+  BELUM_DIVALIDASI
+  VALID
+  TIDAK_VALID
+  GAGAL_DIEKSTRAKSI
+}
+
+enum StatusEvaluasi {
+  MENUNGGU
+  SEDANG_DIPROSES
+  BERHASIL
+  GAGAL
+}
+
+enum StatusAutomasi {
+  MENUNGGU
+  SEDANG_BERJALAN
+  BERHASIL
+  GAGAL
+  PERCOBAAN_ULANG
+  DIBATALKAN
+}
+
+enum KeputusanTinjauan {
+  MENUNGGU
+  DITERIMA
+  DITOLAK
+  DITINJAU_ULANG
+}
+
+model Peran {
+  id        String     @id @default(uuid()) @db.Uuid
+  kode      String     @unique @db.VarChar(40)
+  nama      String     @unique @db.VarChar(80)
+  izin      String[]   @default([])
+  dibuatPada DateTime  @default(now()) @map("dibuat_pada") @db.Timestamptz(3)
+  diperbaruiPada DateTime @updatedAt @map("diperbarui_pada") @db.Timestamptz(3)
+  pengguna  Pengguna[]
+
+  @@map("peran")
+}
+
+model Pengguna {
+  id                    String       @id @db.Uuid
+  nama                  String       @db.VarChar(80)
+  username              String       @unique @db.VarChar(32)
+  hashKataSandi         String       @map("hash_kata_sandi") @db.VarChar(255)
+  idPeran               String       @map("id_peran") @db.Uuid
+  izin                  String[]     @default([])
+  aktif                 Boolean      @default(true)
+  wajibGantiKataSandi   Boolean      @default(true) @map("wajib_ganti_kata_sandi")
+  versiSesi             Int          @default(0) @map("versi_sesi")
+  dibuatPada            DateTime     @default(now()) @map("dibuat_pada") @db.Timestamptz(3)
+  diperbaruiPada        DateTime     @updatedAt @map("diperbarui_pada") @db.Timestamptz(3)
+  peran                 Peran        @relation(fields: [idPeran], references: [id], onDelete: Restrict)
+  tinjauan              TinjauanHR[]
+  logAktivitas          LogAktivitas[]
+
+  @@index([idPeran, aktif])
+  @@map("pengguna")
+}
+
+model Pelamar {
+  id             String    @id @default(uuid()) @db.Uuid
+  nama           String?   @db.VarChar(160)
+  alamatEmail    String?   @map("alamat_email") @db.VarChar(254)
+  nomorTelepon   String?   @map("nomor_telepon") @db.VarChar(32)
+  dibuatPada     DateTime  @default(now()) @map("dibuat_pada") @db.Timestamptz(3)
+  diperbaruiPada DateTime  @updatedAt @map("diperbarui_pada") @db.Timestamptz(3)
+  lamaran        Lamaran[]
+
+  @@index([nama])
+  @@index([alamatEmail])
+  @@map("pelamar")
+}
+
+model PosisiPekerjaan {
+  id             String      @id @default(uuid()) @db.Uuid
+  nama           String      @unique @db.VarChar(120)
+  uraian         String      @db.Text
+  aktif          Boolean     @default(true)
+  dibuatPada     DateTime    @default(now()) @map("dibuat_pada") @db.Timestamptz(3)
+  diperbaruiPada DateTime    @updatedAt @map("diperbarui_pada") @db.Timestamptz(3)
+  kriteria       KriteriaEvaluasi[]
+  lamaran        Lamaran[]
+
+  @@index([aktif, nama])
+  @@map("posisi_pekerjaan")
+}
+
+model Lamaran {
+  id               String       @id @default(uuid()) @db.Uuid
+  idPelamar        String       @map("id_pelamar") @db.Uuid
+  idPosisi         String       @map("id_posisi") @db.Uuid
+  status           StatusLamaran @default(MENUNGGU)
+  kunciIdempotensi String?      @unique @map("kunci_idempotensi") @db.VarChar(128)
+  dikirimPada      DateTime     @default(now()) @map("dikirim_pada") @db.Timestamptz(3)
+  diperbaruiPada   DateTime     @updatedAt @map("diperbarui_pada") @db.Timestamptz(3)
+  pelamar          Pelamar      @relation(fields: [idPelamar], references: [id], onDelete: Restrict)
+  posisi           PosisiPekerjaan @relation(fields: [idPosisi], references: [id], onDelete: Restrict)
+  dokumen          DokumenPelamar[]
+  evaluasi         HasilEvaluasi[]
+  tinjauan         TinjauanHR[]
+  automasi         RiwayatAutomasi[]
+
+  @@index([status, dikirimPada])
+  @@index([idPelamar, dikirimPada])
+  @@index([idPosisi, status])
+  @@map("lamaran")
+}
+
+model DokumenPelamar {
+  id             String        @id @default(uuid()) @db.Uuid
+  idLamaran      String        @map("id_lamaran") @db.Uuid
+  namaAsli       String        @map("nama_asli") @db.VarChar(255)
+  kunciPenyimpanan String      @unique @map("kunci_penyimpanan") @db.VarChar(512)
+  tipeMedia      String        @map("tipe_media") @db.VarChar(100)
+  ukuranByte     BigInt        @map("ukuran_byte")
+  sha256         String        @db.Char(64)
+  status         StatusDokumen @default(BELUM_DIVALIDASI)
+  dibuatPada     DateTime      @default(now()) @map("dibuat_pada") @db.Timestamptz(3)
+  lamaran        Lamaran       @relation(fields: [idLamaran], references: [id], onDelete: Cascade)
+
+  @@index([idLamaran, dibuatPada])
+  @@index([status])
+  @@map("dokumen_pelamar")
+}
+
+model KriteriaEvaluasi {
+  id             String          @id @default(uuid()) @db.Uuid
+  idPosisi       String          @map("id_posisi") @db.Uuid
+  nama           String          @db.VarChar(120)
+  uraian         String          @db.Text
+  wajib          Boolean         @default(false)
+  bobot          Decimal?        @db.Decimal(5, 2)
+  dibuatPada     DateTime        @default(now()) @map("dibuat_pada") @db.Timestamptz(3)
+  posisi         PosisiPekerjaan @relation(fields: [idPosisi], references: [id], onDelete: Cascade)
+
+  @@unique([idPosisi, nama])
+  @@index([idPosisi, wajib])
+  @@map("kriteria_evaluasi")
+}
+
+model HasilEvaluasi {
+  id             String         @id @default(uuid()) @db.Uuid
+  idLamaran      String         @map("id_lamaran") @db.Uuid
+  kunciIdempotensi String?      @unique @map("kunci_idempotensi") @db.VarChar(128)
+  status         StatusEvaluasi @default(MENUNGGU)
+  ringkasan      String?        @db.Text
+  evaluasiLengkap String?       @map("evaluasi_lengkap") @db.Text
+  buktiKualifikasi Json?        @map("bukti_kualifikasi")
+  informasiBelumTersedia Json?  @map("informasi_belum_tersedia")
+  pertanyaanWawancara Json?     @map("pertanyaan_wawancara")
+  penyediaModel  String?        @map("penyedia_model") @db.VarChar(80)
+  namaModel      String?        @map("nama_model") @db.VarChar(120)
+  idKorelasi     String?        @map("id_korelasi") @db.VarChar(128)
+  dibuatPada     DateTime       @default(now()) @map("dibuat_pada") @db.Timestamptz(3)
+  lamaran        Lamaran        @relation(fields: [idLamaran], references: [id], onDelete: Cascade)
+
+  @@index([idLamaran, dibuatPada])
+  @@index([status, dibuatPada])
+  @@map("hasil_evaluasi")
+}
+
+model TinjauanHR {
+  id             String            @id @default(uuid()) @db.Uuid
+  idLamaran      String            @map("id_lamaran") @db.Uuid
+  idPeninjau     String            @map("id_peninjau") @db.Uuid
+  keputusan      KeputusanTinjauan @default(MENUNGGU)
+  catatan        String?           @db.Text
+  ditinjauPada   DateTime          @default(now()) @map("ditinjau_pada") @db.Timestamptz(3)
+  lamaran        Lamaran           @relation(fields: [idLamaran], references: [id], onDelete: Cascade)
+  peninjau       Pengguna          @relation(fields: [idPeninjau], references: [id], onDelete: Restrict)
+
+  @@index([idLamaran, ditinjauPada])
+  @@index([idPeninjau, ditinjauPada])
+  @@map("tinjauan_hr")
+}
+
+model RiwayatAutomasi {
+  id               String        @id @default(uuid()) @db.Uuid
+  idLamaran        String?       @map("id_lamaran") @db.Uuid
+  namaAlurKerja    String        @map("nama_alur_kerja") @db.VarChar(160)
+  idKorelasi       String        @map("id_korelasi") @db.VarChar(128)
+  idEksekusiN8n    String?       @map("id_eksekusi_n8n") @db.VarChar(128)
+  kunciIdempotensi String        @unique @map("kunci_idempotensi") @db.VarChar(128)
+  status           StatusAutomasi @default(MENUNGGU)
+  jumlahPercobaan  Int           @default(0) @map("jumlah_percobaan")
+  ringkasanKesalahan String?     @map("ringkasan_kesalahan") @db.VarChar(500)
+  dimulaiPada      DateTime?     @map("dimulai_pada") @db.Timestamptz(3)
+  selesaiPada      DateTime?     @map("selesai_pada") @db.Timestamptz(3)
+  dibuatPada       DateTime      @default(now()) @map("dibuat_pada") @db.Timestamptz(3)
+  lamaran          Lamaran?      @relation(fields: [idLamaran], references: [id], onDelete: SetNull)
+
+  @@index([status, dibuatPada])
+  @@index([idKorelasi])
+  @@map("riwayat_automasi")
+}
+
+model LogAktivitas {
+  id             String    @id @default(uuid()) @db.Uuid
+  idPengguna     String?   @map("id_pengguna") @db.Uuid
+  tindakan       String    @db.VarChar(120)
+  jenisEntitas   String    @map("jenis_entitas") @db.VarChar(80)
+  idEntitas      String?   @map("id_entitas") @db.VarChar(128)
+  idKorelasi     String?   @map("id_korelasi") @db.VarChar(128)
+  metadata       Json?
+  dibuatPada     DateTime  @default(now()) @map("dibuat_pada") @db.Timestamptz(3)
+  pengguna       Pengguna? @relation(fields: [idPengguna], references: [id], onDelete: SetNull)
+
+  @@index([jenisEntitas, idEntitas, dibuatPada])
+  @@index([idPengguna, dibuatPada])
+  @@map("log_aktivitas")
+}

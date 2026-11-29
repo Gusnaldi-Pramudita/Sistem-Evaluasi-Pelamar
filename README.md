@@ -1,76 +1,65 @@
 # Seleva | Sistem Evaluasi Pelamar
 
-Dashboard evaluasi pelamar berbasis Next.js App Router, TypeScript, Tailwind CSS, dan webhook n8n.
+Seleva membantu HR mengelola lamaran dan meninjau bukti kualifikasi dari CV. AI hanya menyajikan informasi pendukung; sistem tidak memberi skor/peringkat atau keputusan penerimaan maupun penolakan. Keputusan akhir tetap milik HR yang berwenang.
 
-## Struktur aplikasi
+## Status runtime terakhir
 
-```text
-src/
-├── app/
-│   ├── (workspace)/
-│   │   ├── dashboard/page.tsx
-│   │   ├── evaluasi/page.tsx
-│   │   ├── ringkasan/page.tsx
-│   │   ├── users/page.tsx
-│   │   └── layout.tsx
-│   ├── api/
-│   │   ├── auth/login/route.ts
-│   │   ├── auth/logout/route.ts
-│   │   └── evaluate/route.ts
-│   ├── login/page.tsx
-│   ├── layout.tsx
-│   └── page.tsx
-├── components/
-│   ├── AppProvider.tsx
-│   ├── MainLayout.tsx
-│   ├── Sidebar.tsx
-│   ├── EvaluationDetailModal.tsx
-│   └── SubmitLoadingOverlay.tsx
-└── lib/
-    └── auth.ts
-```
+Docker Compose menjalankan aplikasi, PostgreSQL, dan n8n. Empat migrasi Prisma telah diterapkan, akun lokal diverifikasi tanpa mengubah hash atau berkas sumber, dan seluruh service sehat. Tiga workflow tersedia di n8n dan tetap nonaktif. Owner n8n, credential webhook, dan provider AI masih memerlukan konfigurasi manual; analisis end-to-end belum siap digunakan.
 
-Folder `(workspace)` adalah route group dan tidak muncul di URL. Halamannya tersedia di `/dashboard`, `/evaluasi`, `/ringkasan`, dan `/users`.
+## Menjalankan dengan Docker Compose
 
-## Menjalankan secara lokal
+1. Salin `.env.example` menjadi `.env`; jangan gunakan contoh nilai rahasia.
+2. Ganti setiap nilai `GANTI_...` dengan rahasia acak yang URL-safe. Contoh membuat nilai heksadesimal: `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
+3. Pertahankan akun lokal pada `.data/`. Jika belum ada akun, isi `INITIAL_ADMIN_USERNAME` dan `INITIAL_ADMIN_PASSWORD` sebelum startup pertama.
+4. Jalankan:
+
+   ```powershell
+   docker compose config --quiet
+   docker compose up -d --build
+   docker compose ps
+   ```
+
+Aplikasi tersedia di `http://localhost:3000`, editor n8n di `http://localhost:5678`, sedangkan PostgreSQL hanya dapat diakses melalui jaringan internal Compose. Volume bernama menyimpan database, data n8n, dan dokumen CV.
+
+Compose membaca `.env`, bukan `.env.local`. Jangan mengubah password database di `.env` setelah volume dibuat kecuali password role di PostgreSQL juga dirotasi. Jangan pernah menghapus volume untuk menjalankan migrasi.
+
+## Node.js dan perintah pemeriksaan
+
+Image aplikasi dan migrator menggunakan Node.js 24.11.1 sesuai rentang versi project (`>=24.11.1 <25`). Gunakan Node.js 24.11.1 juga untuk perintah lokal. Validasi lengkap tersedia dalam image Docker tahap `pembangun`:
 
 ```powershell
-if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
-npm install
-npm run dev
+docker build --target pembangun -t seleva-penguji:node24 .
+docker run --rm --entrypoint npm seleva-penguji:node24 test
+docker run --rm --entrypoint npm seleva-penguji:node24 run lint
+docker run --rm --entrypoint npm seleva-penguji:node24 run tipe
+docker run --rm --entrypoint npm seleva-penguji:node24 run basis-data:validasi
+docker run --rm --entrypoint npm seleva-penguji:node24 audit --audit-level=high
 ```
 
-Atur `ADMIN_USERNAME` dan `ADMIN_PASSWORD` di `.env.local`. Isi `SESSION_SECRET` dengan nilai acak minimal 32 karakter; contoh untuk membuatnya:
+Uji integrasi API sintetis menggunakan jaringan Compose dan dijalankan hanya setelah service sehat:
 
 ```powershell
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+docker compose run --rm --no-deps migrasi npm run test:integrasi
 ```
 
-Autentikasi memvalidasi kredensial di server dan menggunakan cookie sesi HttpOnly. Ganti nilai placeholder sebelum menjalankan aplikasi. Untuk penggunaan produksi atau banyak administrator, gunakan penyedia autentikasi dan penyimpanan user yang sesuai.
+Pengujian ini membuat lalu menghapus record basis data sintetis. PDF sintetis yang diunggah berada pada volume dokumen; hapus hanya berkas uji yang ditunjukkan pada keluaran skrip setelah tes. Pengujian final membersihkan berkas uji yang dibuat.
 
-Saat deploy, siapkan variabel `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `SESSION_SECRET` (minimal 32 karakter), dan `N8N_WEBHOOK_URL` di environment hosting.
+## Basis data dan akun lama
 
-## Evaluasi CV dan n8n
+Schema, ERD, tabel, status migrasi, dan instruksi migrasi akun ada di [dokumentasi basis data](./dokumentasi/05-basis-data.md). Migrasi `.data/users.json` bersifat read-only, mempertahankan identifier, role, dan hash scrypt, dan aman dijalankan ulang. Berkas `.data/` dan `.env.local` tetap dipertahankan.
 
-Atur `N8N_WEBHOOK_URL` di `.env.local`; nilai default adalah `http://localhost:5678/webhook-test/evaluasi-cv`. Browser mengirim CV ke `/api/evaluate`, lalu server meneruskan form multipart (`posisi` dan `cv_file`) ke n8n agar request tidak bergantung pada CORS browser. File PDF dibatasi 4 MB.
+## n8n dan AI
 
-Webhook diharapkan mengembalikan JSON dengan bentuk berikut:
+Workflow `Penerimaan Lamaran`, `Penanganan Kesalahan Automasi`, dan `Pengiriman Notifikasi Keputusan HR (Test Sink)` telah diimpor, semuanya nonaktif. Buat owner n8n, konfigurasi credential Header Auth sesuai [panduan n8n](./dokumentasi/08-automasi-n8n.md), lalu sediakan provider HTTPS kompatibel OpenAI Chat Completions dan model melalui `.env`. Workflow notifikasi hanya sink lokal dan tidak mengirim pesan nyata. Jangan aktifkan workflow sebelum pengaturan itu lengkap dan diuji dengan data sintetis.
 
-```json
-{
-  "skor": 85,
-  "ringkasan_ai": "Ringkasan evaluasi kandidat.",
-  "kelebihan": ["Pengalaman relevan"],
-  "kekurangan": ["Keahlian tertentu perlu ditinjau"],
-  "evaluasi_lengkap": "Rincian evaluasi."
-}
-```
+## Dokumentasi
 
-Kandidat dan daftar user pada antarmuka saat ini disimpan dalam state frontend; hubungkan ke database untuk penyimpanan permanen.
-
-## Pemeriksaan
-
-```bash
-npm run lint
-npm run build
-```
+- [Roadmap dan status 21 fase](./dokumentasi/ROADMAP.md)
+- [Gambaran arsitektur](./dokumentasi/01-gambaran-umum-sistem.md)
+- [Dokumentasi API](./dokumentasi/06-dokumentasi-api.md)
+- [Basis data dan ERD](./dokumentasi/05-basis-data.md)
+- [Automasi n8n](./dokumentasi/08-automasi-n8n.md)
+- [Integrasi AI](./dokumentasi/07-integrasi-kecerdasan-buatan.md)
+- [Backup dan recovery](./dokumentasi/21-backup-dan-recovery.md)
+- [Skrip backup PowerShell](./infrastruktur/skrip/cadangkan-basis-data.ps1)
+- [Laporan audit akhir](./dokumentasi/22-laporan-audit-akhir.md)
