@@ -1,16 +1,24 @@
 import { requirePermission } from "../../../lib/auth";
+import PengaturanClient from "./PengaturanClient";
 
 export default async function PengaturanPage() {
-  await requirePermission("settings:view");
+  const user = await requirePermission("settings:view");
+  const canManagePositions = user.permissions.includes("users:manage") || user.permissions.includes("evaluation:submit");
+  const aiTerkonfigurasi = Boolean(
+    process.env.AI_PROVIDER_URL &&
+    process.env.AI_PROVIDER_API_KEY &&
+    process.env.AI_MODEL,
+  );
+  const webhookTerkonfigurasi = Boolean(
+    process.env.N8N_WEBHOOK_URL &&
+    process.env.N8N_WEBHOOK_TOKEN,
+  );
+
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <header>
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">Workspace</p>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Pengaturan</h1>
-      </header>
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <p className="text-sm leading-6 text-slate-600">Fitur sedang dikembangkan.</p>
-      </section>
-    </div>
+    <PengaturanClient
+      aiTerkonfigurasi={aiTerkonfigurasi}
+      canManagePositions={canManagePositions}
+      webhookTerkonfigurasi={webhookTerkonfigurasi}
+    />
   );
 }

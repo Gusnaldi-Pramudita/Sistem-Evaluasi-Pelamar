@@ -11,6 +11,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const labelStatus: Record<string, string> = {
+  MENUNGGU: "Menunggu",
+  SEDANG_DIPROSES: "Sedang diproses",
+  MENUNGGU_TINJAUAN_HR: "Menunggu tinjauan HR",
+  DIJADWALKAN_WAWANCARA: "Wawancara dijadwalkan",
+  DITERIMA: "Diterima oleh HR",
+  DITOLAK: "Ditolak oleh HR",
+  DITINJAU_ULANG: "Perlu ditinjau ulang",
+  BERHASIL: "Berhasil",
+  GAGAL: "Gagal",
+  SEDANG_BERJALAN: "Sedang berjalan",
+  PERCOBAAN_ULANG: "Percobaan ulang",
+  DIBATALKAN: "Dibatalkan",
+};
+
+function terjemahkanStatus(nilai: string | null, fallback: string) {
+  if (!nilai) return fallback;
+  return labelStatus[nilai] ?? nilai;
+}
+
 export default function RingkasanClient({ canExport, canReview }: { canExport: boolean; canReview: boolean }) {
   const { applicants, isLoading, error, refreshApplicants } = useAppData();
   const [query, setQuery] = useState("");
@@ -86,7 +106,7 @@ export default function RingkasanClient({ canExport, canReview }: { canExport: b
         <div className="overflow-x-auto">
           <table className="w-full min-w-[880px] text-left text-sm">
             <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-400"><tr><th className="px-5 py-4">Pelamar</th><th className="px-5 py-4">Posisi dan dokumen</th><th className="px-5 py-4">Status lamaran</th><th className="px-5 py-4">Status automasi</th><th className="px-5 py-4">Tinjauan HR</th><th className="px-5 py-4">Detail</th></tr></thead>
-            <tbody className="divide-y divide-slate-100">{filtered.map((applicant) => <tr className="transition hover:bg-slate-50/70" key={applicant.id}><td className="px-5 py-4"><div className="flex items-center gap-3"><ApplicantAvatar name={applicant.name} /><span><p className="font-semibold text-slate-800">{applicant.name}</p><p className="mt-1 text-xs text-slate-400">{applicant.email}</p></span></div></td><td className="px-5 py-4 text-slate-600">{applicant.role}<span className="mt-1 block text-xs text-slate-400">{applicant.fileName}</span></td><td className="px-5 py-4 text-slate-600">{applicant.applicationStatus}</td><td className="px-5 py-4 text-slate-600">{applicant.automationStatus ?? "Belum dijalankan"}</td><td className="px-5 py-4 text-slate-600">{applicant.reviewDecision ?? "Belum ditinjau"}</td><td className="px-5 py-4"><button className="whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50" onClick={() => setSelectedApplicant(applicant)} type="button">Lihat bukti dan tinjau</button></td></tr>)}</tbody>
+            <tbody className="divide-y divide-slate-100">{filtered.map((applicant) => <tr className="transition hover:bg-slate-50/70" key={applicant.id}><td className="px-5 py-4"><div className="flex items-center gap-3"><ApplicantAvatar name={applicant.name} /><span><p className="font-semibold text-slate-800">{applicant.name}</p><p className="mt-1 text-xs text-slate-400">{applicant.email}</p></span></div></td><td className="px-5 py-4 text-slate-600">{applicant.role}<span className="mt-1 block text-xs text-slate-400">{applicant.fileName}</span></td><td className="px-5 py-4 text-slate-600">{terjemahkanStatus(applicant.applicationStatus, "Menunggu")}</td><td className="px-5 py-4 text-slate-600">{terjemahkanStatus(applicant.automationStatus, "Belum dijalankan")}</td><td className="px-5 py-4 text-slate-600">{terjemahkanStatus(applicant.reviewDecision, "Belum ditinjau")}</td><td className="px-5 py-4"><button className="whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-50" onClick={() => setSelectedApplicant(applicant)} type="button">Lihat bukti dan tinjau</button></td></tr>)}</tbody>
           </table>
           {isLoading && <p className="px-5 py-14 text-center text-sm text-slate-500">Memuat lamaran dari PostgreSQL...</p>}
           {!isLoading && !filtered.length && !error && <div className="px-5 py-14 text-center"><Search className="mx-auto text-slate-300" size={24} /><p className="mt-3 text-sm font-semibold text-slate-700">Belum ada lamaran tersimpan</p><p className="mt-1 text-xs text-slate-400">Lamaran yang dikirim akan muncul setelah tersimpan.</p></div>}

@@ -1,10 +1,38 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Activity, ArrowRight, BriefcaseBusiness, Clock3, RotateCcw, UsersRound } from "lucide-react";
+import {
+  Activity,
+  ArrowRight,
+  BriefcaseBusiness,
+  CheckCircle2,
+  Clock3,
+  Cpu,
+  Database,
+  FileCheck2,
+  RotateCcw,
+  UsersRound,
+} from "lucide-react";
 import { useAppData } from "../../../components/AppProvider";
 import ApplicantAvatar from "../../../components/ApplicantAvatar";
+
+type StatistikDashboard = {
+  jumlahPelamar: number;
+  jumlahPosisiAktif: number;
+  jumlahLamaran: number;
+  jumlahEvaluasi: number;
+  evaluasiDiproses: number;
+  menungguTinjauanHr: number;
+  automasiBerhasil: number;
+  automasiGagal: number;
+};
+
+type StatusSistem = {
+  basisDataTerhubung: boolean;
+  webhookTerkonfigurasi: boolean;
+  aiTerkonfigurasi: boolean;
+};
 
 const labelStatus: Record<string, string> = {
   MENUNGGU: "Menunggu",
@@ -20,6 +48,10 @@ const labelStatus: Record<string, string> = {
   DIBATALKAN: "Dibatalkan",
 };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 export default function DashboardClient({
   canEvaluate,
   canViewAutomations,
@@ -30,11 +62,91 @@ export default function DashboardClient({
   const { applicants, automationRuns, automationSummary, isLoading, error, refreshApplicants } = useAppData();
   const [kesalahanPercobaanUlang, setKesalahanPercobaanUlang] = useState("");
   const [sedangMencobaUlang, setSedangMencobaUlang] = useState<string | null>(null);
-  const menungguTinjauan = applicants.filter((item) => item.applicationStatus === "MENUNGGU_TINJAUAN_HR").length;
+  const [statistik, setStatistik] = useState<StatistikDashboard | null>(null);
+  const [statusSistem, setStatusSistem] = useState<StatusSistem | null>(null);
+
+  const ambilStatistik = useCallback(async () => {
+    try {
+      const respons = await fetch("/api/statistik-dashboard", { cache: "no-store" });
+      if (!respons.ok) return null;
+      const data: unknown = await respons.json();
+      if (isRecord(data) && isRecord(data.statistik) && isRecord(data.sistem)) {
+        return {
+          statistik: {
+            jumlahPelamar: Number(data.statistik.jumlahPelamar ?? 0),
+            jumlahPosisiAktif: Number(data.statistik.jumlahPosisiAktif ?? 0),
+            jumlahLamaran: Number(data.statistik.jumlahLamaran ?? 0),
+            jumlahEvaluasi: Number(data.statistik.jumlahEvaluasi ?? 0),
+            evaluasiDiproses: Number(data.statistik.evaluasiDiproses ?? 0),
+            menungguTinjauanHr: Number(data.statistik.menungguTinjauanHr ?? 0),
+            automasiBerhasil: Number(data.statistik.automasiBerhasil ?? 0),
+            automasiGagal: Number(data.statistik.automasiGagal ?? 0),
+          },
+          statusSistem: {
+            basisDataTerhubung: Boolean(data.sistem.basisDataTerhubung),
+            webhookTerkonfigurasi: Boolean(data.sistem.webhookTerkonfigurasi),
+            aiTerkonfigurasi: Boolean(data.sistem.aiTerkonfigurasi),
+          },
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const muatStatistik = useCallback(async () => {
+    const hasil = await ambilStatistik();
+    if (hasil) {
+      setStatistik(hasil.statistik);
+      setStatusSistem(hasil.statusSistem);
+    }
+  }, [ambilStatistik]);
+
+  useEffect(() => {
+    let dibatalkan = false;
+    void ambilStatistik().then((hasil) => {
+      if (!dibatalkan && hasil) {
+        setStatistik(hasil.statistik);
+        setStatusSistem(hasil.statusSistem);
+      }
+    });
+    return () => {
+      dibatalkan = true;
+    };
+  }, [ambilStatistik, applicants.length, automationSummary.total]);
+
   const metrics = [
-    { title: "Lamaran tersimpan", value: applicants.length, icon: UsersRound, detail: "Data aktual PostgreSQL", tone: "bg-indigo-50 text-indigo-600" },
-    { title: "Menunggu tinjauan HR", value: menungguTinjauan, icon: BriefcaseBusiness, detail: "Keputusan tetap dilakukan HR", tone: "bg-violet-50 text-violet-600" },
+    {
+      title: "Jumlah pelamar",
+      value: statistik?.jumlahPelamar ?? applicants.length,
+      icon: UsersRound,
+      detail: "Pelamar tersimpan di PostgreSQL",
+      tone: "bg-indigo-50 text-indigo-600",
+    },
+    {
+      title: "Posisi pekerjaan aktif",
+      value: statistik?.jumlahPosisiAktif ?? 0,
+      icon: BriefcaseBusiness,
+      detail: "Posisi siap menerima lamaran",
+      tone: "bg-sky-50 text-sky-600",
+    },
+    {
+      title: "Jumlah lamaran",
+      value: statistik?.jumlahLamaran ?? applicants.length,
+      icon: FileCheck2,
+      detail: `${statistik?.evaluasiDiproses ?? 0} sedang diproses`,
+      tone: "bg-emerald-50 text-emerald-600",
+    },
+    {
+      title: "Menunggu tinjauan HR",
+      value: statistik?.menungguTinjauanHr ?? applicants.filter((item) => item.applicationStatus === "MENUNGGU_TINJAUAN_HR").length,
+      icon: CheckCircle2,
+      detail: `${statistik?.jumlahEvaluasi ?? 0} hasil evaluasi tersedia`,
+      tone: "bg-violet-50 text-violet-600",
+    },
   ];
+
   async function cobaUlang(id: string, idLamaran: string, kunciIdempotensi: string) {
     setSedangMencobaUlang(id);
     setKesalahanPercobaanUlang("");
@@ -52,12 +164,15 @@ export default function DashboardClient({
           : "Percobaan ulang automasi tidak dapat dimulai.";
         throw new Error(pesan);
       }
-      await refreshApplicants();
+      await Promise.all([refreshApplicants(), muatStatistik()]);
     } catch (kesalahan) {
       setKesalahanPercobaanUlang(
         kesalahan instanceof Error ? kesalahan.message : "Percobaan ulang automasi tidak dapat dimulai.",
       );
-      await refreshApplicants().catch(() => undefined);
+      await Promise.all([
+        refreshApplicants().catch(() => undefined),
+        muatStatistik(),
+      ]);
     } finally {
       setSedangMencobaUlang(null);
     }
@@ -74,8 +189,8 @@ export default function DashboardClient({
 
       {error && <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">{error}</p>}
 
-      <section aria-label="Ringkasan metrik" className="grid gap-4 sm:grid-cols-2">
-        {metrics.map(({ title, value, icon: Icon, detail, tone }) => <article className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" key={title}><div className="flex items-center justify-between gap-3"><p className="text-sm font-semibold text-slate-500">{title}</p><span className={`grid size-10 place-items-center rounded-xl ${tone}`}><Icon size={19} /></span></div><p className="mt-4 text-3xl font-bold tracking-tight text-slate-900">{isLoading ? "…" : value}</p><p className="mt-1 text-xs text-slate-400">{detail}</p></article>)}
+      <section aria-label="Ringkasan metrik" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {metrics.map(({ title, value, icon: Icon, detail, tone }) => <article className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" key={title}><div className="flex items-center justify-between gap-3"><p className="text-sm font-semibold text-slate-500">{title}</p><span className={`grid size-10 place-items-center rounded-xl ${tone}`}><Icon size={19} /></span></div><p className="mt-4 text-3xl font-bold tracking-tight text-slate-900">{isLoading && !statistik ? "…" : value}</p><p className="mt-1 text-xs text-slate-400">{detail}</p></article>)}
       </section>
 
       <section className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
@@ -89,10 +204,26 @@ export default function DashboardClient({
             {!isLoading && !applicants.length && !error && <p className="py-10 text-center text-sm text-slate-500">Belum ada lamaran tersimpan.</p>}
           </div>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Tinjauan manusia</p><h2 className="mt-1 text-lg font-bold text-slate-900">Keputusan tetap di tangan HR</h2>
-          <p className="mt-4 text-sm leading-6 text-slate-600">Bukti, aspek untuk diverifikasi, dan informasi yang belum tersedia disimpan bersama lamaran. Hasil tetap dapat ditinjau setelah halaman dimuat ulang.</p>
-          <div className="mt-6 flex items-start gap-3 rounded-xl bg-slate-50 p-4"><Clock3 className="mt-0.5 shrink-0 text-indigo-500" size={18} /><p className="text-xs leading-5 text-slate-500">Status automasi dan lamaran dimuat dari PostgreSQL, bukan data contoh di browser.</p></div>
+        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Status sistem</p>
+            <h2 className="mt-1 text-lg font-bold text-slate-900">Kesiapan integrasi</h2>
+          </div>
+          <ul className="space-y-2.5 text-xs">
+            <li className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5">
+              <span className="flex items-center gap-2 font-semibold text-slate-700"><Database size={15} className="text-indigo-500" /> Basis data PostgreSQL</span>
+              <span className={`rounded-full px-2.5 py-0.5 font-semibold ${statusSistem?.basisDataTerhubung ? "bg-emerald-50 text-emerald-700" : "bg-slate-200 text-slate-600"}`}>{statusSistem?.basisDataTerhubung ? "Terhubung" : "Memeriksa"}</span>
+            </li>
+            <li className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5">
+              <span className="flex items-center gap-2 font-semibold text-slate-700"><Activity size={15} className="text-indigo-500" /> Webhook automasi n8n</span>
+              <span className={`rounded-full px-2.5 py-0.5 font-semibold ${statusSistem?.webhookTerkonfigurasi ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>{statusSistem?.webhookTerkonfigurasi ? "Terkonfigurasi" : "Belum diatur"}</span>
+            </li>
+            <li className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5">
+              <span className="flex items-center gap-2 font-semibold text-slate-700"><Cpu size={15} className="text-indigo-500" /> Layanan AI</span>
+              <span className={`rounded-full px-2.5 py-0.5 font-semibold ${statusSistem?.aiTerkonfigurasi ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>{statusSistem?.aiTerkonfigurasi ? "Terkonfigurasi" : "Belum dikonfigurasi"}</span>
+            </li>
+          </ul>
+          <div className="flex items-start gap-3 rounded-xl bg-slate-50 p-3.5"><Clock3 className="mt-0.5 shrink-0 text-indigo-500" size={17} /><p className="text-xs leading-5 text-slate-500">Keputusan akhir selalu berada di tangan HR yang berwenang; seluruh riwayat tersimpan di PostgreSQL.</p></div>
         </div>
       </section>
 

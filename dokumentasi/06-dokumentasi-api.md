@@ -10,7 +10,8 @@ Semua endpoint merupakan Route Handler internal Next.js. Endpoint privat memakai
 | POST | `/api/auth/logout` | Menghapus sesi | Sesi opsional |
 | GET | `/api/auth/me` | Membaca pengguna aktif | Sesi |
 | POST | `/api/auth/change-password` | Mengganti kata sandi | Sesi |
-| GET, POST | `/api/posisi-pekerjaan` | Membaca posisi aktif / membuat posisi | `evaluation:view` / `users:manage` |
+| GET, POST | `/api/posisi-pekerjaan` | Membaca posisi aktif / membuat posisi | `evaluation:view` atau `settings:view` / `users:manage` atau `evaluation:submit` |
+| GET | `/api/statistik-dashboard` | Mengambil statistik metrik aktual PostgreSQL dan kesiapan sistem | `dashboard:view` |
 | GET, POST | `/api/pelamar` | Membaca daftar / membuat pelamar secara idempoten | `summary:view` / `evaluation:submit` |
 | GET, POST | `/api/lamaran` | Membaca daftar / membuat lamaran dengan `Idempotency-Key` | `summary:view` / `evaluation:submit` |
 | POST | `/api/lamaran/:id/dokumen` | Mengunggah CV PDF privat | `evaluation:submit` |

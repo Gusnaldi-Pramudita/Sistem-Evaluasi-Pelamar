@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { periksaIzinApi } from "../../../autentikasi/otorisasi-api";
+import { periksaSalahSatuIzinApi } from "../../../autentikasi/otorisasi-api";
 import { validasiMasukanPosisiPekerjaan } from "../../../validasi/posisi-pekerjaan";
 
 const batasUkuranPermintaanByte = 12 * 1024;
 
 export async function GET() {
-  const otorisasi = await periksaIzinApi("evaluation:view");
+  const otorisasi = await periksaSalahSatuIzinApi(["evaluation:view", "settings:view"]);
   if ("respons" in otorisasi) return otorisasi.respons;
   if (!process.env.DATABASE_URL) {
     return NextResponse.json({ error: "Basis data belum dikonfigurasi." }, { status: 503 });
@@ -22,7 +22,7 @@ export async function GET() {
 }
 
 export async function POST(permintaan: Request) {
-  const otorisasi = await periksaIzinApi("users:manage");
+  const otorisasi = await periksaSalahSatuIzinApi(["users:manage", "evaluation:submit"]);
   if ("respons" in otorisasi) return otorisasi.respons;
   if (!process.env.DATABASE_URL) {
     return NextResponse.json({ error: "Basis data belum dikonfigurasi." }, { status: 503 });

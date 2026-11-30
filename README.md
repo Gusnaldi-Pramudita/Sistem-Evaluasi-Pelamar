@@ -19,7 +19,7 @@ Docker Compose menjalankan aplikasi, PostgreSQL, dan n8n. Empat migrasi Prisma t
    docker compose ps
    ```
 
-Aplikasi tersedia di `http://localhost:3000`, editor n8n di `http://localhost:5678`, sedangkan PostgreSQL hanya dapat diakses melalui jaringan internal Compose. Volume bernama menyimpan database, data n8n, dan dokumen CV.
+Aplikasi tersedia di `http://localhost:3000`, editor n8n di `http://localhost:5678`, dan PostgreSQL di `127.0.0.1:5432` (khusus loopback host untuk DBeaver, bukan jaringan publik). Volume bernama menyimpan database, data n8n, dan dokumen CV.
 
 Compose membaca `.env`, bukan `.env.local`. Jangan mengubah password database di `.env` setelah volume dibuat kecuali password role di PostgreSQL juga dirotasi. Jangan pernah menghapus volume untuk menjalankan migrasi.
 
@@ -55,6 +55,7 @@ Workflow `Penerimaan Lamaran`, `Penanganan Kesalahan Automasi`, dan `Pengiriman 
 ## Dokumentasi
 
 - [Roadmap dan status 21 fase](./dokumentasi/ROADMAP.md)
+- [Panduan demonstrasi](./dokumentasi/panduan-demonstrasi.md)
 - [Gambaran arsitektur](./dokumentasi/01-gambaran-umum-sistem.md)
 - [Dokumentasi API](./dokumentasi/06-dokumentasi-api.md)
 - [Basis data dan ERD](./dokumentasi/05-basis-data.md)
