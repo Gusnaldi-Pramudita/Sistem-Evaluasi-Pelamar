@@ -121,7 +121,11 @@ export async function POST(permintaan: Request) {
         idKorelasi: masukan.idKorelasi,
         kategori: error.kategori,
       });
-      const status = error.kategori === "KONFIGURASI" ? 503 : error.kategori === "TIMEOUT" ? 504 : 502;
+      const status =
+        error.kategori === "KONFIGURASI" ? 503
+          : error.kategori === "TIMEOUT" ? 504
+            : error.kategori === "BATAS_LAJU" ? 429
+              : 502;
       return NextResponse.json({ error: error.message }, { status });
     }
     console.error("Gagal memproses analisis AI.", { idKorelasi: masukan.idKorelasi, error });

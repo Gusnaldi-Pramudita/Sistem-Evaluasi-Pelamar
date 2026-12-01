@@ -14,6 +14,7 @@
       "name": "Terima Permintaan Notifikasi HR",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,
+      "webhookId": "8bc145e5-61d0-41fb-8d35-c87dd2beb9db",
       "position": [240, 300],
       "credentials": {
         "httpHeaderAuth": {

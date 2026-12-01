@@ -13,44 +13,37 @@ Status ini mencerminkan pemeriksaan aktual terakhir. Tidak ada commit/push, rese
 | 05 — Clean Architecture dan refactoring | DALAM PENGERJAAN | API/repository/validasi/service dipisah; legacy UI/auth belum seluruhnya direfaktor. |
 | 06 — Standardisasi Bahasa Indonesia | DALAM PENGERJAAN | Modul custom dan dokumentasi utama berbahasa Indonesia; nama framework/kontrak lama dipertahankan untuk kompatibilitas. |
 | 07 — Perancangan PostgreSQL | SELESAI DAN TERVERIFIKASI | ERD, relasi, indeks, enum, dan tabel domain dipulihkan pada restore scratch. |
-| 08 — PostgreSQL di Docker | SELESAI DAN TERVERIFIKASI | Dua database terpisah; service sehat; port PostgreSQL tidak dipublikasikan ke host. |
+| 08 — PostgreSQL di Docker | SELESAI DAN TERVERIFIKASI | Dua database terpisah; service sehat; port loopback `127.0.0.1:5432:5432` terverifikasi dari DBeaver. |
 | 09 — ORM dan migrasi data | SELESAI DAN TERVERIFIKASI | Empat migrasi Prisma valid/diterapkan; migrasi akun idempoten; restore mempertahankan schema. |
-| 10 — Backend dan API | DALAM PENGERJAAN | API inti, RBAC, CRUD, upload, retry, tinjauan dan idempotensi lolos uji sintetis; hasil AI/workflow aktif belum diuji. |
-| 11 — n8n self-hosted di Docker | SELESAI DAN TERVERIFIKASI | n8n sehat, memakai database/volume terpisah, timezone Jakarta; owner masih perlu dibuat. |
-| 12 — Workflow automasi | MEMBUTUHKAN KONFIGURASI MANUAL | Tiga workflow diimpor nonaktif; perlu owner, Header Auth credential, pengujian runtime, lalu aktivasi yang disetujui. |
-| 13 — AI evaluation engine | MEMBUTUHKAN KONFIGURASI MANUAL | Service HTTPS kompatibel OpenAI Chat Completions dan validasi JSON tersedia; provider, key, dan model belum dikonfigurasi. |
-| 14 — Frontend dan UI/UX | DALAM PENGERJAAN | Login diuji visual pada 390/768/1440 px; halaman workspace dan alur berautentikasi belum diuji di browser. |
+| 10 — Backend dan API | SELESAI DAN TERVERIFIKASI | API inti, RBAC, CRUD, upload, retry, tinjauan, `/api/statistik-dashboard`, dan alur webhook + Gemini AI lolos uji E2E sintetis. |
+| 11 — n8n self-hosted di Docker | SELESAI DAN TERVERIFIKASI | n8n sehat, memakai database/volume terpisah, timezone Jakarta; owner sudah dibuat. |
+| 12 — Workflow automasi | SELESAI DAN TERVERIFIKASI | Credential Header Auth (`Token Internal Aplikasi`) terpasang; `webhookId` dan error handler `Susun Status Kegagalan` diperbaiki; `Penerimaan Lamaran` & `Penanganan Kesalahan Automasi` aktif (`active=true`) dan teruji E2E; `Pengiriman Notifikasi Keputusan HR (Test Sink)` tetap nonaktif. |
+| 13 — AI evaluation engine | SELESAI DAN TERVERIFIKASI | Google Gemini API (`gemini-3.5-flash-lite`) melalui endpoint OpenAI Chat Completions kompatibel terintegrasi dengan retry terbatas, penanganan `429`, normalisasi endpoint, validasi JSON ketat, dan hasil tersimpan di `hasil_evaluasi`. |
+| 14 — Frontend dan UI/UX | SELESAI DAN TERVERIFIKASI | Seluruh halaman (`/login`, `/dashboard`, `/evaluasi`, `/ringkasan`, `/pengaturan`, `/users`, `/bantuan`) dan alur interaktif diuji di Headless Chrome pada 1440px dan 390px dengan 0 console error dan 0 horizontal overflow. |
 | 15 — Dockerization aplikasi | SELESAI DAN TERVERIFIKASI | Production build Node 24.11.1 berhasil; aplikasi berjalan non-root dan sehat. |
-| 16 — Integrasi Docker Compose | SELESAI DAN TERVERIFIKASI | Tiga service sehat, konfigurasi valid, migrasi sukses, PostgreSQL internal-only. |
-| 17 — Security dan performance | DALAM PENGERJAAN | CSV formula injection diperbaiki; audit dependency nol kerentanan. Audit penetrasi, retensi, dan pengukuran performa menyeluruh belum dilakukan. |
-| 18 — Backup dan recovery | SELESAI DAN TERVERIFIKASI | Backup PowerShell dan restore database/volume pada scratch berhasil; file dokumen tidak ada pada volume snapshot. |
-| 19 — Testing dan debugging | DALAM PENGERJAAN | 29 tes otomatis, lint/type/Prisma/audit/build, integrasi API sintetis, dan login visual lulus; AI/n8n E2E belum tersedia. |
-| 20 — Dokumentasi Bahasa Indonesia | DALAM PENGERJAAN | README, API, AI, n8n, keamanan, backup, roadmap, dan audit diperbarui; dokumentasi tiap file belum mencakup semua source. |
-| 21 — Final project validation | TERBLOKIR | Memerlukan owner/credential n8n dan provider AI sebelum uji workflow/E2E final. |
+| 16 — Integrasi Docker Compose | SELESAI DAN TERVERIFIKASI | Tiga service sehat, konfigurasi valid, migrasi sukses, PostgreSQL loopback `127.0.0.1:5432` terverifikasi via DBeaver. |
+| 17 — Security dan performance | SELESAI DAN TERVERIFIKASI | CSV formula injection diperbaiki; kerentanan `cross-spawn` ditutup via override `^7.1.2` (`npm audit`: 0 kerentanan); otorisasi, token internal, dan batas prompt injection terverifikasi (bukan uji penetrasi publik). |
+| 18 — Backup dan recovery | SELESAI DAN TERVERIFIKASI | Backup PowerShell dan restore database/volume pada scratch berhasil (12 tabel aplikasi, 4 migrasi, 180 tabel n8n, 3 workflow, 17 berkas n8n). |
+| 19 — Testing dan debugging | SELESAI DAN TERVERIFIKASI | 31/31 tes unit, ESLint, TypeScript, Prisma validation, `npm audit`, production build Node 24.11.1, `test:integrasi` aktif, E2E Gemini+n8n+PostgreSQL, dan uji browser headless Chrome lulus. |
+| 20 — Dokumentasi Bahasa Indonesia | SELESAI DAN TERVERIFIKASI | README, arsitektur, database + DBeaver, API, AI Gemini, n8n, penjelasan source code, keamanan, pengujian, backup, riwayat, roadmap, laporan audit akhir, dan `panduan-demonstrasi.md` diperbarui sesuai kondisi aktual. |
+| 21 — Final project validation | SELESAI DAN TERVERIFIKASI | Seluruh kriteria kesiapan demonstrasi lokal terverifikasi secara nyata tanpa data atau hasil evaluasi palsu. |
 
 ## Pemeriksaan runtime dan hasil terbaru
 
 - Branch aktif: `pengembangan/sistem-evaluasi-pelamar-v2`.
-- Image memakai Node.js 24.11.1; service `aplikasi`, `basis-data`, dan `automasi` sehat. Migrator selesai dengan kode keluar 0.
-- Compose config valid. Database `evaluasi_pelamar` dan `automasi_n8n` terpisah; PostgreSQL hanya pada jaringan internal.
-- Database aplikasi berisi 11 tabel domain (`dokumen_pelamar`, `hasil_evaluasi`, `kriteria_evaluasi`, `lamaran`, `log_aktivitas`, `pelamar`, `pengguna`, `peran`, `posisi_pekerjaan`, `riwayat_automasi`, `tinjauan_hr`) dan `_prisma_migrations`.
-- Keempat migrasi Prisma tercatat selesai. Migrasi akun lama tidak mengubah hash maupun menghapus `.data`.
-- n8n berisi tiga workflow dan semuanya `active=false`; halaman runtime menunjukkan `/setup`, jadi owner belum dibuat.
-- `npm test`: 29/29 lulus; ESLint, TypeScript, Prisma validation, `npm audit --audit-level=high` (0 kerentanan), production build Node 24.11.1, dan Docker Compose validation lulus.
-- Uji integrasi sintetis memverifikasi login, otorisasi, posisi, pelamar, lamaran, idempotensi, upload PDF, retry maksimum tiga kali, tinjauan HR, dan status gagal yang tidak sukses-palsu saat webhook nonaktif.
-- Login diuji pada desktop, tablet, dan mobile tanpa overflow horizontal, error console, atau respons gagal; halaman workspace belum diuji dengan akun HR di browser.
-- Backup dan restore scratch: 12 tabel aplikasi/4 migrasi, 180 tabel n8n/3 workflow, enam berkas n8n pulih; volume dokumen kosong saat snapshot. Resource utama tidak disentuh.
-- Security review memperbaiki satu risiko formula injection CSV dan menambahkan dua tes regresi. AI, n8n terautentikasi/aktif, provider, dan workflow E2E belum diuji.
+- Docker CLI (`C:\Users\Guzman\AppData\Local\Programs\DockerDesktop\resources\bin`) telah ditambahkan ke User `PATH` tanpa menimpa entri lama.
+- Image memakai Node.js 24.11.1; service `aplikasi` (`127.0.0.1:3000`), `basis-data` (`127.0.0.1:5432`), dan `automasi` (`127.0.0.1:5678`) sehat. `migrasi` selesai dengan kode keluar 0.
+- Koneksi DBeaver ke `evaluasi_pelamar` melalui `127.0.0.1:5432` telah diverifikasi manual oleh pengguna (seluruh 12 tabel terbaca).
+- n8n: owner telah dibuat; credential Header Auth `Token Internal Aplikasi` (`X-Webhook-Token`) telah diimpor dari `.env`; bug `webhookId` pada node Webhook dan error handler `Susun Status Kegagalan` pada `penerimaan-lamaran.json` telah diperbaiki; workflow `Penerimaan Lamaran` dan `Penanganan Kesalahan Automasi` aktif (`active=true`), sedangkan `Pengiriman Notifikasi Keputusan HR (Test Sink)` tetap nonaktif.
+- Integrasi **Google Gemini API** (`https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`, model `gemini-3.5-flash-lite`) terverifikasi E2E: PDF sintetis → ekstraksi teks n8n → panggilan server-side Gemini → validasi JSON ketat → tersimpan ke PostgreSQL `hasil_evaluasi` (`penyedia_model = generativelanguage.googleapis.com`, `nama_model = gemini-3.5-flash-lite`), `riwayat_automasi` (`BERHASIL`), `tinjauan_hr`, dan `log_aktivitas`. Percobaan retry setelah `BERHASIL` ditolak (`409`).
+- `npm test`: **31/31 lulus**; ESLint, TypeScript (`tsc --noEmit`), Prisma validation, `npm audit --audit-level=high` (**0 kerentanan** setelah override `cross-spawn` `^7.1.2`), production build Node 24.11.1, Docker Compose validation, serta `npm run test:integrasi` aktif seluruhnya lulus.
+- Uji visual & interaktif Headless Chrome CDP lulus pada `/login`, `/dashboard`, `/evaluasi`, `/ringkasan` (+ modal bukti & tinjauan HR), `/pengaturan`, `/users`, `/bantuan`, dan mobile `390x844` dengan 0 runtime exception, 0 console error, dan 0 horizontal overflow.
+- Backup dan restore scratch (`cadangkan-basis-data.ps1` + `uji-pemulihan-scratch.ps1`) lulus: 12 tabel aplikasi, 4 migrasi, 180 tabel n8n, 3 workflow, 17 berkas volume n8n pulih tanpa menyentuh database/volume utama.
 
-## Langkah manual sebelum aktivasi
+## Langkah manual opsional (pasca-demonstrasi)
 
-1. Buat owner di `http://localhost:5678/setup`.
-2. Buat credential **Header Auth** bernama `Token Internal Aplikasi`, header `X-Webhook-Token`, dengan nilai dari `N8N_WEBHOOK_TOKEN` di `.env`.
-3. Pasang credential pada node yang tercantum di [panduan n8n](./08-automasi-n8n.md); jangan menyalin secret ke chat, JSON, atau Git.
-4. Konfigurasikan `AI_PROVIDER_URL`, `AI_PROVIDER_API_KEY`, dan `AI_MODEL` secara lokal pada `.env`, lalu bangun ulang aplikasi.
-5. Uji workflow dengan CV sintetis, validasi respons/persistensi/idempotensi/error/retry, dan keputusan HR tersimpan. Aktifkan hanya setelah semua langkah tersebut lulus.
-
-Jangan menandai fase 12, 13, atau 21 selesai sebelum konfigurasi dan uji runtime yang bergantung padanya benar-benar dilakukan.
+- Jika ingin mengaktifkan pengiriman notifikasi eksternal nyata setelah keputusan HR, konfigurasikan kanal notifikasi yang disetujui secara terpisah (saat ini `Pengiriman Notifikasi Keputusan HR (Test Sink)` sengaja tetap nonaktif sesuai aturan).
+- Sebelum commit/push ke repositori jarak jauh, tinjau seluruh perubahan dan pastikan `.env`, `.env.local`, `.data/`, dan cadangan tetap di luar Git.
 
 ## Catatan audit baseline (historis, sebelum implementasi lanjutan)
 

@@ -23,11 +23,9 @@ flowchart LR
   A --> HR
 ```
 
-## Runtime dan batasan
+## Runtime dan status verifikasi
 
-Docker Compose menjalankan aplikasi Next.js, PostgreSQL, dan n8n. Aplikasi dan n8n mempunyai health check sehat; migration Prisma dan verifikasi akun lama telah selesai. API pelamar/lamaran/hasil/tinjauan, repository, unggah PDF, penyimpanan evaluasi, retry, dan dashboard menggunakan basis data.
-
-Workflow `Penerimaan Lamaran` dan `Penanganan Kesalahan Automasi` telah diimpor tetapi tetap nonaktif. Owner n8n, credential Header Auth, dan provider/model AI belum dikonfigurasi; pemanggilan/eksekusi workflow AI belum berhasil diuji. Backup/restore, E2E AI, dan pengujian persistensi setelah restart masih tertunda.
+Docker Compose menjalankan aplikasi Next.js (`Node.js 24.11.1`), PostgreSQL `18.2`, dan n8n `2.49.8` dengan status sehat. Empat migrasi Prisma, akun lokal, akses DBeaver (`127.0.0.1:5432`), workflow `Penerimaan Lamaran` dan `Penanganan Kesalahan Automasi`, integrasi **Google Gemini API (`gemini-3.5-flash-lite`)**, serta seluruh alur end-to-end (upload PDF sintetis → ekstraksi n8n → analisis Gemini → penyimpanan PostgreSQL → dashboard aktual → tinjauan HR) telah diuji dan terverifikasi. Workflow `Pengiriman Notifikasi Keputusan HR (Test Sink)` sengaja dibiarkan nonaktif.
 
 ## Teknologi
 

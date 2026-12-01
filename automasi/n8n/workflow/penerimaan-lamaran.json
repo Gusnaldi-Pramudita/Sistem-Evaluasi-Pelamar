@@ -14,6 +14,7 @@
       "name": "Terima Permintaan Evaluasi",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,
+      "webhookId": "af0219c0-5ef5-4e26-a09e-964cf08fa941",
       "position": [240, 300],
       "credentials": {
         "httpHeaderAuth": {
@@ -193,7 +194,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const permintaan = $('Validasi Permintaan').first().json;\nconst kunci = /^[A-Za-z0-9._:-]{16,128}$/;\nif (!permintaan || typeof permintaan.idLamaran !== 'string' || !kunci.test(permintaan.idKorelasi) || !kunci.test(permintaan.kunciIdempotensi)) return [];\nconst data = $input.first().json;\nconst rincian = data.error && typeof data.error.message === 'string' ? data.error.message : '';\nconst kodeKesalahan = /timeout|timed out/i.test(rincian) ? 'LAYANAN_AI_TIMEOUT' : 'KESALAHAN_INTERNAL';\nreturn [{ json: { idLamaran: permintaan.idLamaran, idKorelasi: permintaan.idKorelasi, kunciIdempotensi: permintaan.kunciIdempotensi, idEksekusiN8n: String($execution.id), namaAlurKerja: 'Penerimaan Lamaran', status: 'GAGAL', kodeKesalahan } }];"
+        "jsCode": "let permintaan = null;\ntry {\n  const validItem = $('Validasi Permintaan').first();\n  if (validItem && validItem.json) permintaan = validItem.json;\n} catch {}\nif (!permintaan) {\n  try {\n    const allValid = $('Validasi Permintaan').all();\n    if (allValid && allValid[0] && allValid[0].json) permintaan = allValid[0].json;\n  } catch {}\n}\nif (!permintaan) {\n  try {\n    const allWebhook = $('Terima Permintaan Evaluasi').all();\n    if (allWebhook && allWebhook[0] && allWebhook[0].json && allWebhook[0].json.body) permintaan = allWebhook[0].json.body;\n  } catch {}\n}\nconst uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;\nconst kunci = /^[A-Za-z0-9._:-]{16,128}$/;\nif (!permintaan || typeof permintaan.idLamaran !== 'string' || !uuid.test(permintaan.idLamaran) || typeof permintaan.idKorelasi !== 'string' || !kunci.test(permintaan.idKorelasi) || typeof permintaan.kunciIdempotensi !== 'string' || !kunci.test(permintaan.kunciIdempotensi)) return [];\nconst itemInput = $input.first();\nconst data = itemInput && itemInput.json ? itemInput.json : {};\nconst rincian = JSON.stringify(data.error || data.message || '');\nconst kodeKesalahan = /timeout|timed out|504/i.test(rincian) ? 'LAYANAN_AI_TIMEOUT' : /503|502|429|penyedia AI/i.test(rincian) ? 'LAYANAN_AI_TIDAK_TERSEDIA' : 'KESALAHAN_INTERNAL';\nreturn [{ json: { idLamaran: permintaan.idLamaran.toLowerCase(), idKorelasi: permintaan.idKorelasi, kunciIdempotensi: permintaan.kunciIdempotensi, idEksekusiN8n: String($execution.id), namaAlurKerja: 'Penerimaan Lamaran', status: 'GAGAL', kodeKesalahan } }];"
       },
       "id": "472f9278-8ee8-44c3-9a37-c35b4f1c2705",
       "name": "Susun Status Kegagalan",

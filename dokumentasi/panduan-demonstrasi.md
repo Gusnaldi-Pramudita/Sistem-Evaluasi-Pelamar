@@ -38,12 +38,11 @@ Panduan ini disusun agar demonstrasi sistem dapat dilakukan secara runtut, jelas
   - Unggah berkas CV PDF sintetis (maksimal 4 MB) dan isi data pelamar sintetis (nama, email, nomor telepon opsional).
   - Klik **Kirim CV** untuk menyimpan pelamar, lamaran, dokumen ke persistent volume, serta memicu webhook n8n.
 
-### Langkah 4 — Menunjukkan Workflow Automasi di n8n
+### Langkah 4 — Menunjukkan Workflow Automasi di n8n & Hasil Google Gemini AI
 - **Halaman:** `http://localhost:5678`
 - **Yang diperlihatkan:**
-  - Workflow `Penerimaan Lamaran`: alur mulai dari webhook `POST /webhook/evaluasi-cv` (Header Auth `X-Webhook-Token`), validasi permintaan, pengambilan konteks lamaran dan dokumen CV via `http://aplikasi:3000`, ekstraksi teks PDF, pemanggilan `/api/automasi/evaluasi-ai`, validasi struktur JSON, hingga penyimpanan hasil ke `/api/evaluasi/hasil` dan cabang penanganan kesalahan.
-  - Workflow `Penanganan Kesalahan Automasi` dan `Pengiriman Notifikasi Keputusan HR (Test Sink)`.
-  - Catatan penting: jika credential Header Auth atau konfigurasi provider AI (`.env`) belum aktif, jelaskan secara transparan bahwa backend mencatat kegagalan di tabel `riwayat_automasi` tanpa membuat hasil evaluasi palsu.
+  - Workflow `Penerimaan Lamaran` (aktif): webhook `POST /webhook/evaluasi-cv` (Header Auth `X-Webhook-Token`), validasi permintaan, pengambilan konteks lamaran dan dokumen CV via `http://aplikasi:3000`, ekstraksi teks PDF, pemanggilan `/api/automasi/evaluasi-ai` menuju **Google Gemini API (`gemini-3.5-flash-lite`)**, validasi struktur JSON, hingga penyimpanan hasil ke `/api/evaluasi/hasil` dan cabang penanganan kesalahan.
+  - Workflow `Penanganan Kesalahan Automasi` (aktif) dan `Pengiriman Notifikasi Keputusan HR (Test Sink)` (nonaktif).
 
 ### Langkah 5 — Ringkasan Hasil, Bukti Kualifikasi, dan Tinjauan Akhir HR
 - **Halaman:** `http://localhost:3000/ringkasan`
@@ -61,6 +60,6 @@ Panduan ini disusun agar demonstrasi sistem dapat dilakukan secara runtut, jelas
 
 ## Catatan Transparansi Saat Presentasi
 
-- AI diposisikan sebagai **alat bantu ekstraksi fakta** untuk mempercepat peninjauan manusia, bukan pengambil keputusan otomatis.
+- AI (**Google Gemini `gemini-3.5-flash-lite`**) diposisikan sebagai **alat bantu ekstraksi fakta** untuk mempercepat peninjauan manusia, bukan pengambil keputusan otomatis.
 - Seluruh dokumen CV diperlakukan sebagai input tidak tepercaya (*untrusted input*) untuk mencegah *prompt injection*.
-- Jika layanan AI provider belum dikonfigurasi pada `.env`, bagian ekstraksi AI ditunjukkan dari sisi kontrak validasi JSON, arsitektur keamanan, dan mekanisme pencatatan kegagalan yang jujur.
+- Sistem tidak menghasilkan skor kelayakan atau pemeringkatan pelamar; setiap keputusan akhir dicatat secara eksplisit oleh HR.

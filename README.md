@@ -4,7 +4,7 @@ Seleva membantu HR mengelola lamaran dan meninjau bukti kualifikasi dari CV. AI 
 
 ## Status runtime terakhir
 
-Docker Compose menjalankan aplikasi, PostgreSQL, dan n8n. Empat migrasi Prisma telah diterapkan, akun lokal diverifikasi tanpa mengubah hash atau berkas sumber, dan seluruh service sehat. Tiga workflow tersedia di n8n dan tetap nonaktif. Owner n8n, credential webhook, dan provider AI masih memerlukan konfigurasi manual; analisis end-to-end belum siap digunakan.
+Docker Compose menjalankan `aplikasi` (`http://localhost:3000`), `basis-data` (`127.0.0.1:5432`), dan `automasi` (`http://localhost:5678`) dalam kondisi sehat (`Up (healthy)`), dengan `migrasi` selesai (`Exited (0)`). Empat migrasi Prisma telah diterapkan, koneksi DBeaver terverifikasi, credential Header Auth `Token Internal Aplikasi` terpasang, workflow `Penerimaan Lamaran` & `Penanganan Kesalahan Automasi` aktif, serta integrasi **Google Gemini API (`gemini-3.5-flash-lite`)** melalui endpoint OpenAI Chat Completions kompatibel telah teruji end-to-end hingga tersimpan ke PostgreSQL. Workflow `Pengiriman Notifikasi Keputusan HR (Test Sink)` tetap nonaktif.
 
 ## Menjalankan dengan Docker Compose
 
@@ -50,7 +50,7 @@ Schema, ERD, tabel, status migrasi, dan instruksi migrasi akun ada di [dokumenta
 
 ## n8n dan AI
 
-Workflow `Penerimaan Lamaran`, `Penanganan Kesalahan Automasi`, dan `Pengiriman Notifikasi Keputusan HR (Test Sink)` telah diimpor, semuanya nonaktif. Buat owner n8n, konfigurasi credential Header Auth sesuai [panduan n8n](./dokumentasi/08-automasi-n8n.md), lalu sediakan provider HTTPS kompatibel OpenAI Chat Completions dan model melalui `.env`. Workflow notifikasi hanya sink lokal dan tidak mengirim pesan nyata. Jangan aktifkan workflow sebelum pengaturan itu lengkap dan diuji dengan data sintetis.
+Workflow `Penerimaan Lamaran` dan `Penanganan Kesalahan Automasi` telah diimpor, terhubung dengan credential Header Auth `Token Internal Aplikasi` (`X-Webhook-Token`), dan aktif (`active=true`). Workflow `Pengiriman Notifikasi Keputusan HR (Test Sink)` tetap nonaktif dan hanya merupakan test sink lokal tanpa pengiriman email/pesan nyata. Layanan AI menggunakan Google Gemini API (`AI_PROVIDER_URL=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`, `AI_MODEL=gemini-3.5-flash-lite`) melalui panggilan server-side pada `POST /api/automasi/evaluasi-ai`. Rincian ada di [panduan n8n](./dokumentasi/08-automasi-n8n.md) dan [integrasi AI](./dokumentasi/07-integrasi-kecerdasan-buatan.md).
 
 ## Dokumentasi
 

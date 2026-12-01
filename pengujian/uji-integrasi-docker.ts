@@ -141,10 +141,22 @@ async function jalankanPengujian() {
   const lamaranDuplikat = await minta("/api/lamaran", kukiAdmin, "POST", dataLamaran, headerIdempotensi);
   assert.equal(lamaranDuplikat.status, 200, "Idempotency-Key harus mencegah duplikasi lamaran.");
 
+  const pdfTeks = [
+    "%PDF-1.4",
+    "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
+    "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
+    "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj",
+    "4 0 obj << /Length 74 >> stream",
+    "BT /F1 12 Tf 72 720 Td (CV Sintetis Uji Integrasi: Node.js PostgreSQL) Tj ET",
+    "endstream endobj",
+    "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj",
+    "trailer << /Root 1 0 R >>",
+    "%%EOF",
+  ].join("\n");
   const formulir = new FormData();
   formulir.append(
     "cv_file",
-    new Blob(["%PDF-1.4\n% CV sintetis untuk pengujian.\n%%EOF\n"], { type: "application/pdf" }),
+    new Blob([pdfTeks], { type: "application/pdf" }),
     "cv-sintetis.pdf",
   );
   const unggahPertama = await fetch(`${alamatAplikasi}/api/lamaran/${idLamaran.nilai}/dokumen`, {
@@ -167,36 +179,76 @@ async function jalankanPengujian() {
     { idLamaran: idLamaran.nilai },
     headerIdempotensi,
   );
-  assert.equal(evaluasi.status, 502, "Webhook yang belum aktif harus menghasilkan kegagalan yang tercatat.");
-  const duplikatEvaluasi = await minta(
-    "/api/evaluasi/proses",
-    kukiAdmin,
-    "POST",
-    { idLamaran: idLamaran.nilai },
-    headerIdempotensi,
-  );
-  assert.equal(duplikatEvaluasi.status, 409, "Pengiriman ulang yang gagal harus diarahkan ke endpoint retry.");
+  if (evaluasi.status === 202) {
+    const duplikatEvaluasi = await minta(
+      "/api/evaluasi/proses",
+      kukiAdmin,
+      "POST",
+      { idLamaran: idLamaran.nilai },
+      headerIdempotensi,
+    );
+    assert.equal(duplikatEvaluasi.status, 200, "Pengiriman ulang dengan kunci sama harus idempoten.");
+    const dupIsi = await bacaJson(duplikatEvaluasi);
+    assert.equal(dupIsi.duplikat, true);
 
-  const percobaanUlang = await minta("/api/automasi/ulangi", kukiAdmin, "POST", {
-    idLamaran: idLamaran.nilai,
-    kunciIdempotensi,
-  });
-  assert.equal(percobaanUlang.status, 502, "Retry harus gagal dengan aman saat workflow belum aktif.");
-  const percobaanUlangKedua = await minta("/api/automasi/ulangi", kukiAdmin, "POST", {
-    idLamaran: idLamaran.nilai,
-    kunciIdempotensi,
-  });
-  assert.equal(percobaanUlangKedua.status, 502, "Percobaan kedua harus tetap gagal dengan aman.");
-  const percobaanUlangDiLuarBatas = await minta("/api/automasi/ulangi", kukiAdmin, "POST", {
-    idLamaran: idLamaran.nilai,
-    kunciIdempotensi,
-  });
-  assert.equal(percobaanUlangDiLuarBatas.status, 409, "Percobaan ulang harus dibatasi maksimal tiga kali.");
-  const riwayat = await prisma.riwayatAutomasi.findUnique({
-    where: { kunciIdempotensi },
-    select: { status: true, jumlahPercobaan: true },
-  });
-  assert.deepEqual(riwayat, { status: "GAGAL", jumlahPercobaan: 3 });
+    let riwayatAkhir: { status: string; idEksekusiN8n: string | null } | null = null;
+    for (let i = 0; i < 45; i += 1) {
+      await new Promise((r) => setTimeout(r, 1000));
+      const r = await prisma.riwayatAutomasi.findUnique({
+        where: { kunciIdempotensi },
+        select: { status: true, idEksekusiN8n: true },
+      });
+      if (r && (r.status === "BERHASIL" || r.status === "GAGAL")) {
+        riwayatAkhir = r;
+        break;
+      }
+    }
+    assert.ok(riwayatAkhir, "Workflow n8n aktif harus menyelesaikan pemrosesan.");
+    assert.equal(riwayatAkhir.status, "BERHASIL", "Evaluasi AI Gemini melalui n8n harus berhasil.");
+    assert.ok(riwayatAkhir.idEksekusiN8n, "ID eksekusi n8n harus tercatat.");
+    const hasil = await prisma.hasilEvaluasi.findMany({
+      where: { idLamaran: idLamaran.nilai },
+      select: { id: true, status: true, penyediaModel: true },
+    });
+    assert.equal(hasil.length, 1, "Hasil evaluasi AI harus tersimpan satu kali.");
+    assert.equal(hasil[0].status, "BERHASIL");
+    const retryDitolak = await minta("/api/automasi/ulangi", kukiAdmin, "POST", {
+      idLamaran: idLamaran.nilai,
+      kunciIdempotensi,
+    });
+    assert.equal(retryDitolak.status, 409, "Retry harus ditolak untuk evaluasi yang sudah berhasil.");
+  } else {
+    assert.equal(evaluasi.status, 502, "Webhook yang belum aktif harus menghasilkan kegagalan yang tercatat.");
+    const duplikatEvaluasi = await minta(
+      "/api/evaluasi/proses",
+      kukiAdmin,
+      "POST",
+      { idLamaran: idLamaran.nilai },
+      headerIdempotensi,
+    );
+    assert.equal(duplikatEvaluasi.status, 409, "Pengiriman ulang yang gagal harus diarahkan ke endpoint retry.");
+
+    const percobaanUlang = await minta("/api/automasi/ulangi", kukiAdmin, "POST", {
+      idLamaran: idLamaran.nilai,
+      kunciIdempotensi,
+    });
+    assert.equal(percobaanUlang.status, 502, "Retry harus gagal dengan aman saat workflow belum aktif.");
+    const percobaanUlangKedua = await minta("/api/automasi/ulangi", kukiAdmin, "POST", {
+      idLamaran: idLamaran.nilai,
+      kunciIdempotensi,
+    });
+    assert.equal(percobaanUlangKedua.status, 502, "Percobaan kedua harus tetap gagal dengan aman.");
+    const percobaanUlangDiLuarBatas = await minta("/api/automasi/ulangi", kukiAdmin, "POST", {
+      idLamaran: idLamaran.nilai,
+      kunciIdempotensi,
+    });
+    assert.equal(percobaanUlangDiLuarBatas.status, 409, "Percobaan ulang harus dibatasi maksimal tiga kali.");
+    const riwayat = await prisma.riwayatAutomasi.findUnique({
+      where: { kunciIdempotensi },
+      select: { status: true, jumlahPercobaan: true },
+    });
+    assert.deepEqual(riwayat, { status: "GAGAL", jumlahPercobaan: 3 });
+  }
 
   const tinjauan = await minta("/api/tinjauan-hr", kukiAdmin, "POST", {
     idLamaran: idLamaran.nilai,
@@ -238,11 +290,15 @@ async function main() {
     }
     await prisma.$transaction(async (transaksi) => {
       await transaksi.riwayatAutomasi.deleteMany({ where: { kunciIdempotensi } });
+      const evalIds = idLamaran.nilai
+        ? (await transaksi.hasilEvaluasi.findMany({ where: { idLamaran: idLamaran.nilai }, select: { id: true } })).map((e) => e.id)
+        : [];
       await transaksi.logAktivitas.deleteMany({
         where: {
           OR: [
             { idPengguna: { in: [idPengguna, idPenggunaPeninjau] } },
             ...(idLamaran.nilai ? [{ idEntitas: idLamaran.nilai }] : []),
+            ...(evalIds.length ? [{ idEntitas: { in: evalIds } }] : []),
             { idEntitas: idPelamar },
             ...(idPosisi.nilai ? [{ idEntitas: idPosisi.nilai }] : []),
           ],

@@ -18,7 +18,7 @@
     "basis-data:seed": "prisma db seed",
     "migrasi:pengguna-json": "tsx infrastruktur/skrip/migrasi-pengguna.ts",
     "test:integrasi": "tsx pengujian/uji-integrasi-docker.ts",
-    "test": "tsx --test pengujian/validasi-pengguna-lama.test.mjs pengujian/workflow-n8n.test.mjs pengujian/hasil-evaluasi.test.ts pengujian/posisi-pekerjaan.test.ts pengujian/pelamar.test.ts pengujian/lamaran.test.ts pengujian/tinjauan-hr.test.ts pengujian/peluncuran-evaluasi.test.ts pengujian/permintaan-analisis-ai.test.ts pengujian/riwayat-automasi.test.ts pengujian/ekspor-csv.test.ts"
+    "test": "tsx --test pengujian/validasi-pengguna-lama.test.mjs pengujian/workflow-n8n.test.mjs pengujian/hasil-evaluasi.test.ts pengujian/posisi-pekerjaan.test.ts pengujian/pelamar.test.ts pengujian/lamaran.test.ts pengujian/tinjauan-hr.test.ts pengujian/peluncuran-evaluasi.test.ts pengujian/permintaan-analisis-ai.test.ts pengujian/riwayat-automasi.test.ts pengujian/ekspor-csv.test.ts pengujian/analisis-kualifikasi.test.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
@@ -42,6 +42,7 @@
     "typescript": "^5"
   },
   "overrides": {
+    "cross-spawn": "^7.1.2",
     "effect": "3.22.5"
   },
   "allowScripts": {
