@@ -2,7 +2,8 @@
 
 **Tanggal verifikasi:** 1 Desember 2026  
 **Branch:** `pengembangan/sistem-evaluasi-pelamar-v2`  
-**Kesimpulan:** Seluruh stack lokal **aplikasi Next.js, PostgreSQL, n8n, DBeaver, dan Google Gemini API (`gemini-3.5-flash-lite`)** berjalan sehat, terintegrasi secara end-to-end, dan **siap untuk demonstrasi lokal**. Tidak ada commit atau push yang dilakukan tanpa persetujuan.
+**Status Rilis:** **Release Freeze — Siap Demonstrasi Lokal**  
+**Kesimpulan:** Seluruh stack lokal **aplikasi Next.js, PostgreSQL, n8n, DBeaver, dan Google Gemini API (`gemini-3.5-flash-lite`)** berjalan sehat, terintegrasi secara end-to-end, dan **siap untuk demonstrasi lokal**. Deployment ke jaringan publik dan kanal notifikasi eksternal nyata bukan merupakan bagian dari rilis ini. Tidak ada commit atau push yang dilakukan tanpa persetujuan.
 
 ## Ringkasan arsitektur
 
@@ -41,8 +42,9 @@ Koneksi DBeaver ke `evaluasi_pelamar` melalui `127.0.0.1:5432` telah diverifikas
 - **Uji visual & interaktif browser (Headless Chrome CDP):** **Lulus** pada `/login`, `/dashboard`, `/evaluasi`, `/ringkasan` (+ modal bukti & tinjauan HR), `/pengaturan`, `/users`, dan `/bantuan` (desktop `1440x900` dan mobile `390x844`) dengan **0 horizontal overflow**, **0 runtime exception**, dan **0 console error**.
 - **Backup & restore scratch (`cadangkan-basis-data.ps1` + `uji-pemulihan-scratch.ps1`):** **Lulus** pada container/volume scratch terisolasi (12 tabel aplikasi, 4 migrasi, 180 tabel n8n, 3 workflow, 17 berkas n8n pulih).
 
-## Batas keamanan & catatan operasional
+## Batas keamanan, ruang lingkup rilis, & catatan operasional
 
-- AI hanya menyajikan fakta eksplisit dari CV, aspek verifikasi, informasi yang belum tersedia, ringkasan, serta pertanyaan wawancara — tanpa skor, pemeringkatan, atau keputusan ketenagakerjaan otomatis. Keputusan akhir tetap berada di tangan HR.
-- Nilai `.env`, `.env.local`, `.data/`, API key Gemini, dan kunci enkripsi n8n tidak disimpan di Git atau Docker image.
-- Pengujian lokal bukan sertifikasi penetrasi deployment publik; bila kelak dideploy ke jaringan publik, tambahkan pemindaian malware PDF, kebijakan retensi dokumen otomatis, dan rate limiting per-IP.
+- **Ruang lingkup rilis:** Sistem ini berstatus **siap demonstrasi lokal** melalui loopback host (`127.0.0.1`). **Deployment publik** (internet/reverse-proxy publik) serta **kanal notifikasi eksternal** (email/WhatsApp/Slack produksi) tidak termasuk dalam rilis ini (`Pengiriman Notifikasi Keputusan HR (Test Sink)` sengaja dipertahankan nonaktif).
+- **Kebijakan AI:** AI hanya menyajikan fakta eksplisit dari CV, aspek verifikasi, informasi yang belum tersedia, ringkasan, serta pertanyaan wawancara — tanpa skor, pemeringkatan, atau keputusan ketenagakerjaan otomatis. Keputusan akhir tetap berada di tangan HR.
+- **Kerahasiaan kredensial & data:** Nilai `.env`, `.env.local`, `.data/`, API key Gemini, dan kunci enkripsi n8n tidak disimpan di Git atau Docker image. Seluruh berkas demonstrasi pada `data-demonstrasi/` (posisi `IT Support` & `Network Engineer`, 3 profil fiktif, dan 3 berkas CV PDF) bersifat sintetis.
+- **Referensi lengkap:** 11 diagram arsitektur & alur pada [02-arsitektur-sistem.md](./02-arsitektur-sistem.md), [05-basis-data.md](./05-basis-data.md), dan [08-automasi-n8n.md](./08-automasi-n8n.md); dokumentasi source code pada [09-penjelasan-source-code.md](./09-penjelasan-source-code.md); serta 11 kategori pengujian aktual pada [11-pengujian-sistem.md](./11-pengujian-sistem.md).

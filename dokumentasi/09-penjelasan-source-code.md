@@ -1,71 +1,138 @@
-# 09. Penjelasan Source Code
+# 09. Penjelasan Source Code Aktual (Seleva V2)
 
-Dokumentasi ini mengikuti struktur aktual pada branch V2. Nama berkas/fungsi framework seperti `page.tsx`, `route.ts`, `POST`, `GET`, dan `PATCH` dipertahankan karena merupakan konvensi Next.js.
+Dokumen ini menjelaskan modul-modul utama source code pada branch `pengembangan/sistem-evaluasi-pelamar-v2` dalam Bahasa Indonesia berdasarkan implementasi aktual (tanpa `node_modules`, `src/generated/prisma`, maupun `.next`). Nama fungsi/handler konvensi Next.js (`GET`, `POST`, `PATCH`, `page.tsx`, `route.ts`) dipertahankan sesuai aturan framework.
 
-## Peta file utama aktual
+---
 
-| Nama/lokasi file | Fungsi dan masukan | Keluaran/business logic | Hubungan |
-|---|---|---|---|
-| `src/app/api/lamaran/route.ts` | Handler GET/POST untuk daftar dan pembuatan lamaran; menerima filter/payload dan `Idempotency-Key` | JSON paginasi atau lamaran tersimpan; menolak duplikasi/izin tidak sah | Validasi lamaran → repository → PostgreSQL |
-| `src/app/api/lamaran/[id]/dokumen/route.ts` | Handler POST multipart `cv_file` dan UUID lamaran | Metadata dokumen dan status; PDF disimpan privat setelah validasi ukuran/format/hash | Otorisasi → validator dokumen → repository/volume |
-| `src/app/api/evaluasi/proses/route.ts` | Handler POST untuk `idLamaran` dan kunci idempotensi | Status peluncuran; mencatat status gagal secara eksplisit bila webhook tidak tersedia | Layanan peluncuran → riwayat PostgreSQL → webhook n8n |
-| `src/app/api/statistik-dashboard/route.ts` | Handler GET dengan otorisasi `dashboard:view` | Mengembalikan jumlah pelamar, posisi aktif, lamaran, evaluasi, dan kesiapan integrasi tanpa secret | PostgreSQL (`$transaction`) → `DashboardClient` |
-| `src/app/(workspace)/evaluasi/EvaluasiClient.tsx` | Form upload PDF (maks 4 MB), tambah posisi pekerjaan, dan data pelamar opsional | Mengirim pelamar, lamaran, dokumen, dan memicu `/api/evaluasi/proses` lalu memantau status | `/api/posisi-pekerjaan`, `/api/pelamar`, `/api/lamaran`, `/api/evaluasi/proses` |
-| `src/app/(workspace)/pengaturan/PengaturanClient.tsx` | Form posisi pekerjaan dan ringkasan kesiapan layanan | Menampilkan posisi aktif dari PostgreSQL serta status integrasi database/n8n/AI | `/api/posisi-pekerjaan`, `/api/kesehatan` |
-| `src/app/api/automasi/evaluasi-ai/route.ts` | Endpoint POST internal dengan `X-Webhook-Token`; payload CV/posisi | Hasil AI JSON tervalidasi atau error terkontrol | Validator payload → `analisisKualifikasi` → validator hasil |
-| `src/kecerdasan-buatan/analisis-kualifikasi.ts` | `analisisKualifikasi(masukan)` memerlukan teks CV dan konteks posisi | Structured JSON, nama host provider, model; timeout 60 detik | `fetch` HTTPS server-side; tidak memakai SDK |
-| `src/repositori/riwayat-automasi.ts` | Mulai/ubah/ambil riwayat, ID eksekusi, correlation dan idempotensi | Status automasi, statistik, durasi, retry maksimum tiga | Prisma/PostgreSQL dan `LogAktivitas` |
-| `src/utilitas/ekspor-csv.ts` | `amankanNilaiCsv(nilai: string \| number)` | Field CSV ter-quote; nilai formula spreadsheet diawali apostrof | Dipakai `RingkasanClient`; diuji tanpa akses database |
-| `src/app/(workspace)/ringkasan/RingkasanClient.tsx` | Props izin ekspor/tinjau dan data dari `AppProvider` | Tabel, pencarian, export CSV, dialog tinjauan HR | API tinjauan HR dan utilitas CSV |
-| `prisma/schema.prisma` | Model akun, pelamar, posisi, lamaran, dokumen, hasil, tinjauan, riwayat, dan audit | Relasi, enum, indeks; nama SQL Indonesia melalui `@@map`/`@map` | Migrasi PostgreSQL pada `prisma/migrations/` |
-| `automasi/n8n/workflow/*.json` | Workflow n8n yang diekspor tanpa nilai credential | Webhook, ekstraksi, panggilan service AI, sink notifikasi | Berkomunikasi dengan hostname `aplikasi:3000`; ketiganya tetap nonaktif |
+## 1. Tabel Ringkasan Modul Utama
 
-Parameter rinci dan kontrak API dijelaskan dalam [dokumentasi API](./06-dokumentasi-api.md), schema database dalam [dokumentasi basis data](./05-basis-data.md), dan diagram sistem dalam [arsitektur aktual](./02-arsitektur-sistem.md).
-
-Bagian di bawah menyimpan catatan implementasi legacy awal; setiap uraian yang menyebut data hanya in-memory atau belum ada database sudah superseded oleh peta file dan status runtime aktual di atas.
-
-## Modul utama
-
-| Nama file | Lokasi file | Nama class atau function | Fungsi kode | Parameter masukan | Nilai keluaran | Alur kerja | Dependensi | Hubungan dengan modul lain | Penjelasan teknis |
+| Nama file | Lokasi file | Fungsi file | Nama function utama | Parameter | Nilai keluaran | Hubungan dengan modul lain | Hubungan dengan PostgreSQL | Hubungan dengan n8n | Hubungan dengan Gemini AI |
 |---|---|---|---|---|---|---|---|---|---|
-| `route.ts` | `src/app/api/evaluate/route.ts` | `POST` | Memeriksa dan meneruskan CV ke n8n | `Request` multipart | `NextResponse` JSON/status | Cookie → user/izin → validasi batas/file → fetch webhook → validasi hasil terstruktur | `next/headers`, `next/server`, `lib/auth`, `validasi/hasil-evaluasi` | Dipakai alias Indonesia dan antarmuka evaluasi | Mengirim token webhook, membatasi PDF 4 MB dan timeout 30 detik; mengabaikan skor/rekomendasi |
-| `route.ts` | `src/app/api/evaluasi/proses/route.ts` | `POST` (re-export) | Menyediakan URL evaluasi Indonesia | Sama dengan endpoint lama | Sama dengan endpoint lama | Meneruskan handler yang sama | Route evaluasi lama | Dipanggil antarmuka; URL lama tetap kompatibel | Alias tanpa duplikasi implementasi |
-| `auth.ts` | `src/lib/auth.ts` | `createSessionToken`, `getSessionUser`, `requirePermission` | Membuat dan memeriksa sesi | User/ token/ izin | Token, user, atau redirect | HMAC → validasi klaim → cek akun dan versi sesi | `node:crypto`, `next/headers`, `next/navigation`, `user-store.ts` | Dipakai layout dan API terproteksi | Cookie HttpOnly ditetapkan pada route login/perubahan password |
-| `user-store.ts` | `src/lib/user-store.ts` | `authenticateUser`, `createManagedUser`, `updateManagedUser`, `changeUserPassword` | Mengelola akun lokal | Kredensial atau perubahan user | Data akun atau `null` | Antrean operasi → baca JSON → validasi/perbarui → tulis atomik | `node:crypto`, `node:fs/promises`, `permissions.ts` | Digunakan API auth dan users | Password disimpan sebagai scrypt hash; secret sesi dibuat lokal bila tidak dikonfigurasi |
-| `permissions.ts` | `src/lib/permissions.ts` | `isUserRole`, `isValidPermissionSet`, `getDefaultRoute` | Mendefinisikan role dan aturan izin | Nilai tidak tepercaya/daftar izin | Boolean atau rute | Validasi role/izin dan aturan dependensi izin | Tidak ada modul internal | Dipakai API, autentikasi, dan UI manajemen user | Izin tetap diperiksa di server |
-| `EvaluasiClient.tsx` | `src/app/(workspace)/evaluasi/EvaluasiClient.tsx` | `validasiHasilEvaluasi`, `handleBatchSubmit` | Mengirim PDF dan merender bukti hasil evaluasi | Berkas, posisi, respons JSON | State progres dan hasil | Validasi lokal → fetch endpoint Indonesia → validasi respons → update state | React, Lucide, `AppProvider`, `ApplicantAvatar` | Memanggil `/api/evaluasi/proses` | Tidak menampilkan skor atau mengambil keputusan rekrutmen |
-| `AppProvider.tsx` | `src/components/AppProvider.tsx` | `AppProvider`, `useAppData` | Menyediakan state sementara hasil evaluasi | Children dan data evaluasi | Context React | Memulai kosong → tambah hasil ke state | React | Dipakai layout dan halaman workspace | State belum disimpan ke server/database |
+| `route.ts` | `src/app/api/auth/login/route.ts` | Autentikasi pengguna & penerbitan cookie sesi `seleva_session` | `POST` | `request: Request` (JSON `username`, `password`) | `NextResponse` (`200` + cookie `HttpOnly`, atau `400`/`401`) | `lib/auth.ts`, `lib/user-store.ts`, `lib/permissions.ts` | Memvalidasi pengguna aktif pada tabel `pengguna` & `peran` via `user-store` | Tidak langsung | Tidak langsung |
+| `auth.ts` | `src/lib/auth.ts` | Pembuatan dan verifikasi token sesi HMAC-SHA-256 serta proteksi halaman | `createSessionToken`, `getSessionUser`, `requirePermission` | `user`, `token: string \| undefined`, `permission: Permission` | `{ token, maxAge }`, `StoredUser \| null`, atau `redirect` | `lib/user-store.ts`, `lib/permissions.ts`, `autentikasi/otorisasi-api.ts` | Membaca akun & `versiSesi` dari `pengguna` melalui `user-store` | Tidak langsung | Tidak langsung |
+| `otorisasi-api.ts` | `src/autentikasi/otorisasi-api.ts` | Pemeriksaan sesi dan izin RBAC di sisi server untuk seluruh Route Handler | `periksaIzinApi`, `periksaSalahSatuIzinApi` | `izin: Permission` / `daftarIzin: readonly Permission[]` | `{ pengguna }` atau `{ respons: NextResponse }` (`401`/`403`) | `lib/auth.ts`, seluruh route `/api/*` | Memvalidasi sesi pengguna aktif di PostgreSQL | Tidak langsung | Tidak langsung |
+| `token-automasi.ts` | `src/autentikasi/token-automasi.ts` | Validasi header `X-Webhook-Token` dengan perbandingan constant-time (`timingSafeEqual`) | `validasiTokenAutomasi` | `permintaan: Request` | `boolean` | Dipanggil seluruh route `/api/automasi/*` dan `POST /api/evaluasi/hasil` | Tidak langsung | Memverifikasi panggilan masuk dari node HTTP Request n8n | Melindungi endpoint internal `/api/automasi/evaluasi-ai` |
+| `route.ts` | `src/app/api/posisi-pekerjaan/route.ts` | Mengambil posisi pekerjaan aktif dan menyimpan posisi baru beserta persyaratan | `GET`, `POST` | `permintaan: Request` (JSON `{ nama, uraian }`) | `NextResponse` `{ posisi }` (`200`/`201`/`409`) | `otorisasi-api.ts`, `validasi/posisi-pekerjaan.ts`, `repositori/posisi-pekerjaan.ts` | Membaca/menulis tabel `posisi_pekerjaan` dan `log_aktivitas` | Data `posisi` dikirim ke n8n melalui `/api/automasi/lamaran/:id` | Uraian persyaratan posisi menjadi konteks prompt Gemini |
+| `route.ts` | `src/app/api/lamaran/route.ts` | Mengambil daftar lamaran beserta relasi dan membuat lamaran secara idempoten | `GET`, `POST` | `permintaan: Request` (`Idempotency-Key`, `{ idPelamar, idPosisi }`) | `NextResponse` paginasi atau `{ lamaran, duplikat }` | `otorisasi-api.ts`, `validasi/lamaran.ts`, `repositori/lamaran.ts` | Membaca/menulis tabel `lamaran`, `pelamar`, `posisi_pekerjaan`, `log_aktivitas` | Menyediakan `idLamaran` sebagai kunci kerja n8n | Tidak langsung |
+| `route.ts` | `src/app/api/lamaran/[id]/dokumen/route.ts` | Mengunggah CV PDF maksimal 4 MB dan mencegah duplikasi hash SHA-256 | `POST` | `permintaan: Request` (`multipart/form-data` `cv_file`), `params: { id }` | `NextResponse` `{ dokumen, duplikat }` (`201`/`200`/`400`/`413`) | `otorisasi-api.ts`, `validasi/dokumen-pelamar.ts`, `repositori/dokumen-pelamar.ts` | Menulis metadata, ukuran, SHA-256, dan kunci berkas ke `dokumen_pelamar` | Menyediakan berkas yang akan diunduh n8n | Sumber teks CV yang akan dianalisis Gemini |
+| `dokumen-pelamar.ts` | `src/repositori/dokumen-pelamar.ts` | Menyimpan file PDF privat pada volume persisten dan memverifikasi kunci penyimpanan | `simpanDokumenPelamar`, `ambilDokumenPelamarUntukAutomasi` | `masukan: MasukanDokumen` / `idLamaran: string` | `{ dokumen, duplikat }` atau metadata + path absolut file | `app/api/lamaran/[id]/dokumen`, `app/api/automasi/lamaran/[id]/dokumen` | Transaksi Prisma pada `dokumen_pelamar` dan `log_aktivitas` | File dibaca dan dikirimkan ke node `Unduh Dokumen CV` n8n | Tidak langsung |
+| `route.ts` | `src/app/api/automasi/lamaran/[id]/dokumen/route.ts` | Mengunduh CV PDF terverifikasi (cek ukuran & hash SHA-256) khusus untuk n8n | `GET` | `permintaan: Request`, `params: { id }` | `Response` biner `application/pdf` atau error `401`/`404`/`500` | `token-automasi.ts`, `repositori/dokumen-pelamar.ts` | Membaca metadata `dokumen_pelamar` untuk verifikasi integritas | Dipanggil langsung oleh node `Unduh Dokumen CV` pada workflow `Penerimaan Lamaran` | Menyediakan biner PDF untuk diekstrak teksnya sebelum ke Gemini |
+| `route.ts` | `src/app/api/evaluasi/proses/route.ts` | Memulai riwayat automasi di DB lalu memicu webhook produksi n8n (`POST /webhook/evaluasi-cv`) | `POST` | `permintaan: Request` (`{ idLamaran }`, header `Idempotency-Key`) | `NextResponse` `202` (`SEDANG_BERJALAN`), `200` (duplikat), atau `502` (webhook gagal) | `otorisasi-api.ts`, `validasi/peluncuran-evaluasi.ts`, `repositori/riwayat-automasi.ts` | Menulis `riwayat_automasi`, memperbarui status `lamaran`, dan mencatat `log_aktivitas` | Mengirim `{ idLamaran, idKorelasi, kunciIdempotensi }` + `X-Webhook-Token` ke `http://automasi:5678/webhook/evaluasi-cv` | Memicu rangkaian workflow yang berakhir pada pemanggilan Gemini |
+| `analisis-kualifikasi.ts` | `src/kecerdasan-buatan/analisis-kualifikasi.ts` | Memanggil Google Gemini API (kompatibel OpenAI Chat Completions), menangani rate limit/timeout/retry terbatas, dan memvalidasi JSON | `analisisKualifikasi`, `normalisasiEndpointChatCompletions`, `bacaKontenJawaban` | `masukan: PermintaanAnalisis` (`idLamaran`, `cvText`, `posisi`, dll.) | `{ hasil: HasilEvaluasiTervalidasi, penyediaModel, namaModel }` | `validasi/hasil-evaluasi.ts`, `validasi/permintaan-analisis-ai.ts`, `app/api/automasi/evaluasi-ai/route.ts` | Tidak langsung | Dipanggil tidak langsung lewat `/api/automasi/evaluasi-ai` | Mengirim HTTPS `POST` ke Gemini (`gemini-3.5-flash-lite`), memaksa JSON terstruktur, mencegah prompt injection |
+| `route.ts` | `src/app/api/automasi/evaluasi-ai/route.ts` | Gerbang internal ber-token untuk menjalankan `analisisKualifikasi` dengan proteksi idempotensi | `POST` | `permintaan: Request` (JSON konteks posisi + `cvText`) | `NextResponse` `{ hasil, penyediaModel, namaModel, duplikat }` (`200`/`429`/`502`/`503`/`504`) | `token-automasi.ts`, `analisis-kualifikasi.ts`, `validasi/permintaan-analisis-ai.ts` | Mengecek `riwayat_automasi` & cache idempoten `hasil_evaluasi` | Dipanggil node `Jalankan Analisis Kualifikasi AI` | Menjembatani n8n dan Google Gemini secara server-side |
+| `route.ts` | `src/app/api/evaluasi/hasil/route.ts` | Membaca daftar hasil evaluasi (`GET`) dan menyimpan hasil terstruktur dari n8n (`POST`) | `GET`, `POST` | `permintaan: Request` | `NextResponse` daftar hasil atau `{ hasil, duplikat }` | `otorisasi-api.ts`, `token-automasi.ts`, `validasi/penyimpanan-evaluasi.ts`, `repositori/hasil-evaluasi.ts` | Menulis `hasil_evaluasi`, memperbarui `lamaran` (`MENUNGGU_TINJAUAN_HR`), `riwayat_automasi` (`BERHASIL`), dan `log_aktivitas` | Dipanggil node `Simpan Hasil Evaluasi` | Menyimpan hasil JSON tervalidasi dari Gemini ke PostgreSQL |
+| `riwayat-automasi.ts` | `src/repositori/riwayat-automasi.ts` | Mengelola siklus hidup automasi, statistik, pencatatan gagal, dan retry maksimal 3 kali | `ambilDaftarRiwayatAutomasi`, `catatPerubahanRiwayatAutomasi`, `mulaiEvaluasiLamaran`, `siapkanPercobaanUlang` | Parameter daftar / perubahan status / masukan mulai/ulang | Statistik + daftar eksekusi, atau status terbaru transaksi Prisma | `app/api/automasi/riwayat`, `app/api/automasi/ulangi`, `app/api/evaluasi/proses` | Mengelola tabel `riwayat_automasi`, `lamaran`, `dokumen_pelamar`, `log_aktivitas` | Menyimpan `idEksekusiN8n` dan menerima laporan kegagalan dari n8n | Tidak memanggil Gemini ulang secara otomatis bila sudah `BERHASIL` |
+| `route.ts` | `src/app/api/tinjauan-hr/route.ts` | Membaca riwayat tinjauan dan menyimpan keputusan eksplisit HR | `GET`, `POST` | `permintaan: Request` (`{ idLamaran, keputusan, catatan }`) | `NextResponse` daftar tinjauan atau `{ tinjauan }` (`201`) | `otorisasi-api.ts`, `validasi/tinjauan-hr.ts`, `repositori/tinjauan-hr.ts` | Menulis `tinjauan_hr`, memperbarui `lamaran.status`, mencatat `log_aktivitas` | Dapat diverifikasi melalui `/api/automasi/tinjauan/:idLamaran` | Menegaskan bahwa keputusan akhir milik HR, bukan AI |
+| `route.ts` | `src/app/api/statistik-dashboard/route.ts` | Menyediakan metrik agregat aktual PostgreSQL dan status kesiapan integrasi sistem | `GET` | Tidak ada (berbasis sesi `dashboard:view`) | `{ statistik: {...}, sistem: {...} }` | `otorisasi-api.ts`, `konfigurasi/basis-data.ts`, `DashboardClient.tsx` | Menjalankan 8 query `count()` dalam satu `$transaction` Prisma | Memeriksa flag konfigurasi webhook | Memeriksa flag `aiTerkonfigurasi` tanpa mengekspos API key |
+| `ekspor-csv.ts` | `src/utilitas/ekspor-csv.ts` | Menetralkan karakter awal rumus spreadsheet (`=`, `+`, `-`, `@`) untuk mencegah CSV formula injection | `amankanNilaiCsv` | `nilai: string \| number` | `string` ter-quote yang aman | Dipakai oleh `RingkasanClient.tsx` | Tidak langsung | Tidak langsung | Tidak langsung |
+| `EvaluasiClient.tsx` | `src/app/(workspace)/evaluasi/EvaluasiClient.tsx` | Antarmuka pembuatan posisi cepat, input data pelamar opsional, upload PDF batch, dan pemantauan progres | `EvaluasiClient`, `prosesItem`, `tungguAutomasi` | `{ canSubmit, canCreatePosition }` | Elemen JSX halaman Evaluasi CV | `AppProvider.tsx` (`refreshApplicants`) | Mengirim data ke `/api/posisi-pekerjaan`, `/api/pelamar`, `/api/lamaran`, `/api/lamaran/:id/dokumen` | Memicu `/api/evaluasi/proses` dan memantau `/api/automasi/riwayat` | Menampilkan status hingga hasil Gemini tersimpan di PostgreSQL |
+| `DashboardClient.tsx` | `src/app/(workspace)/dashboard/DashboardClient.tsx` | Menampilkan metrik PostgreSQL aktual, kesiapan integrasi, lamaran terbaru, pemantauan automasi, dan tombol coba ulang | `DashboardClient`, `ambilStatistik`, `cobaUlang` | `{ canEvaluate, canViewAutomations }` | Elemen JSX halaman Dashboard | `AppProvider.tsx`, `ApplicantAvatar.tsx` | Mengambil data dari `/api/statistik-dashboard`, `/api/lamaran`, `/api/automasi/riwayat` | Memicu `/api/automasi/ulangi` untuk job berstatus `GAGAL` (< 3 percobaan) | Menampilkan indikator kesiapan layanan AI tanpa rahasia |
+| `RingkasanClient.tsx` | `src/app/(workspace)/ringkasan/RingkasanClient.tsx` | Menampilkan tabel lamaran, filter pencarian/posisi, ekspor CSV aman, dan modal bukti evaluasi + tinjauan HR | `RingkasanClient`, `handleSaveReview`, `handleExportCSV` | `{ canExport, canReview }` | Elemen JSX halaman Ringkasan Hasil | `AppProvider.tsx`, `EvaluationDetailModal.tsx`, `ekspor-csv.ts` | Memuat hasil evaluasi dari PostgreSQL dan menyimpan tinjauan HR ke `tinjauan_hr` | Menampilkan status automasi terkini | Menampilkan bukti kualifikasi, aspek verifikasi, informasi belum tersedia, dan pertanyaan wawancara dari Gemini |
 
-## Potongan kode aktual
+---
 
-Pemeriksaan izin dan autentikasi pada endpoint evaluasi:
+## 2. Potongan Source Code Aktual dan Penjelasannya
+
+### A. Integrasi Google Gemini API (`src/kecerdasan-buatan/analisis-kualifikasi.ts`)
 
 ```ts
-const tokenSesi = (await cookies()).get("seleva_session")?.value;
-const pengguna = await getSessionUser(tokenSesi);
-if (!pengguna) return NextResponse.json({ error: "Autentikasi diperlukan." }, { status: 401 });
-if (!pengguna.permissions.includes("evaluation:submit")) {
-  return NextResponse.json({ error: "Akun tidak memiliki izin mengirim evaluasi." }, { status: 403 });
+export function normalisasiEndpointChatCompletions(alamatMentah: string): URL {
+  let url: URL;
+  try {
+    url = new URL(alamatMentah.trim());
+  } catch {
+    throw new KesalahanLayananAI("URL penyedia AI tidak valid.", "KONFIGURASI");
+  }
+  if (url.protocol !== "https:") {
+    throw new KesalahanLayananAI("URL penyedia AI harus menggunakan HTTPS.", "KONFIGURASI");
+  }
+  const jalur = url.pathname.replace(/\/+$/, "");
+  if (!jalur.endsWith("/chat/completions")) {
+    url.pathname = `${jalur}/chat/completions`;
+  } else {
+    url.pathname = jalur;
+  }
+  return url;
 }
 ```
 
-Pemeriksaan ini dijalankan di server; menyembunyikan tombol pada UI bukan pengganti otorisasi.
+**Penjelasan:** Fungsi ini memvalidasi bahwa endpoint AI menggunakan protokol `HTTPS` dan memastikan path berakhir tepat pada `/chat/completions` tanpa terjadi duplikasi path apabila pengguna mengisi base URL ataupun endpoint penuh. Pemanggilan Gemini API dilakukan server-side menggunakan `fetch` dengan header `Authorization: Bearer`, `temperature: 0`, `response_format: { type: "json_object" }`, timeout `30_000` ms per percobaan, penanganan khusus kode `429` (`BATAS_LAJU`), serta retry terbatas maksimal 2 kali hanya untuk error transien (`429`, `502`, `503`, atau timeout).
 
-Validasi berkas sebelum diteruskan ke n8n:
+---
+
+### B. Peluncuran Evaluasi dan Proteksi Idempotensi (`src/app/api/evaluasi/proses/route.ts`)
 
 ```ts
-const berkas = formulir.get("cv_file");
-const posisi = formulir.get("posisi");
-if (!(berkas instanceof File) || typeof posisi !== "string" || !posisi.trim()) {
-  return NextResponse.json({ error: "Sertakan posisi dan satu file CV PDF." }, { status: 400 });
-}
-if (!berkas.name.toLowerCase().endsWith(".pdf") || (berkas.type && berkas.type !== "application/pdf")) {
-  return NextResponse.json({ error: "File yang diunggah harus berformat PDF." }, { status: 400 });
-}
+    const respons = await fetch(process.env.N8N_WEBHOOK_URL, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "X-Webhook-Token": process.env.N8N_WEBHOOK_TOKEN,
+      },
+      body: JSON.stringify({
+        idLamaran: masukan.idLamaran,
+        idKorelasi,
+        kunciIdempotensi: masukan.kunciIdempotensi,
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(batasWaktuWebhookMilidetik),
+    });
 ```
 
-Server kemudian membuat `FormData`, mengirim `POST` ke webhook, mem-parsing JSON bila memungkinkan, dan meneruskan status kesalahan upstream. Ini mencegah file/jenis permintaan yang tidak sesuai masuk ke automasi, tetapi bukan pengganti pemindaian malware atau validasi isi PDF.
+**Penjelasan:** Sebelum memanggil webhook n8n (`http://automasi:5678/webhook/evaluasi-cv`), handler terlebih dahulu memeriksa izin `evaluation:submit`, memvalidasi JSON dan `Idempotency-Key`, lalu memanggil `repositori.mulaiEvaluasiLamaran()` dalam transaksi PostgreSQL. Jika permintaan dengan kunci idempotensi yang sama dikirim ulang, server mengembalikan status `duplikat: true` tanpa memicu eksekusi ganda. Apabila webhook gagal atau timeout, status `GAGAL` langsung dicatat ke `riwayat_automasi` sehingga tidak ada status sukses palsu.
 
-## Alur autentikasi
+---
 
-`POST /api/auth/login` memvalidasi JSON, memanggil `authenticateUser`, membuat token HMAC melalui `createSessionToken`, lalu menyetel cookie HttpOnly. Route terproteksi membaca cookie dan memeriksa akun aktif, masa berlaku, serta versi sesi. Penonaktifan akun atau perubahan password menaikkan versi sesi sehingga token lama tidak berlaku lagi.
+### C. Penyimpanan Hasil Evaluasi dan Pembaruan Status (`src/repositori/hasil-evaluasi.ts`)
+
+```ts
+      const evaluasi = await transaksi.hasilEvaluasi.create({
+        data: {
+          idLamaran: lamaran.id,
+          kunciIdempotensi: masukan.kunciIdempotensi,
+          status: StatusEvaluasi.BERHASIL,
+          ringkasan: masukan.hasil.ringkasan_ai,
+          evaluasiLengkap: masukan.hasil.evaluasi_lengkap,
+          buktiKualifikasi: dataBukti,
+          informasiBelumTersedia: masukan.hasil.informasi_belum_tersedia,
+          pertanyaanWawancara: masukan.hasil.pertanyaan_wawancara,
+          penyediaModel: masukan.penyediaModel,
+          namaModel: masukan.namaModel,
+          idKorelasi: masukan.idKorelasi,
+        },
+        select: { id: true, idLamaran: true, status: true, dibuatPada: true },
+      });
+```
+
+**Penjelasan:** Dalam satu transaksi `Serializable`, hasil ekstraksi Gemini disimpan ke tabel `hasil_evaluasi`, status lamaran diperbarui menjadi `MENUNGGU_TINJAUAN_HR` (bila belum ada keputusan final `DITERIMA`/`DITOLAK`), entri `riwayat_automasi` diperbarui menjadi `BERHASIL` lengkap dengan `idEksekusiN8n`, dan `log_aktivitas` mencatat jejak audit.
+
+---
+
+### D. Tinjauan Akhir oleh HR (`src/repositori/tinjauan-hr.ts`)
+
+```ts
+    const statusLamaran = keputusan === "DITERIMA"
+      ? StatusLamaran.DITERIMA
+      : keputusan === "DITOLAK"
+        ? StatusLamaran.DITOLAK
+        : StatusLamaran.MENUNGGU_TINJAUAN_HR;
+    await transaksi.lamaran.update({ where: { id: lamaran.id }, data: { status: statusLamaran } });
+```
+
+**Penjelasan:** Keputusan akhir (`DITERIMA`, `DITOLAK`, atau `DITINJAU_ULANG`) hanya dapat dibuat oleh pengguna berwenang melalui `/api/tinjauan-hr`. Record disimpan bersama `idPeninjau`, `catatan`, dan pembaruan status pada tabel `lamaran` serta `log_aktivitas`.
+
+---
+
+### E. Pengamanan Berkas CV Privat & Verifikasi Integritas (`src/repositori/dokumen-pelamar.ts`)
+
+```ts
+  const hash = createHash("sha256").update(masukan.bytes).digest("hex");
+  const direktori = direktoriDokumen();
+  await mkdir(direktori, { recursive: true, mode: 0o700 });
+  const kunciPenyimpanan = `${randomUUID()}.pdf`;
+  const lokasi = path.join(direktori, kunciPenyimpanan);
+  await writeFile(lokasi, masukan.bytes, { flag: "wx", mode: 0o600 });
+```
+
+**Penjelasan:** File CV PDF disimpan di luar folder publik (`/app/storage/documents` pada volume `volume-dokumen-pelamar`) dengan nama acak UUID, hak akses `0600`, dan hash SHA-256 yang dicatat di PostgreSQL. Ketika n8n mengunduh berkas melalui `/api/automasi/lamaran/:id/dokumen`, server memeriksa kecocokan panjang byte dan SHA-256 sebelum mengirim stream PDF.
