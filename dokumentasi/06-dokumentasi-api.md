@@ -27,8 +27,7 @@ Semua endpoint merupakan Route Handler internal Next.js. Endpoint privat memakai
 | POST | `/api/automasi/evaluasi-ai` | Memanggil layanan AI terkonfigurasi | Token automasi |
 | GET | `/api/automasi/tinjauan/:idLamaran` | Memverifikasi keputusan HR tersimpan untuk sink notifikasi | Token automasi |
 | GET | `/api/kesehatan` | Memeriksa koneksi database aplikasi | Publik |
-| POST | `/api/evaluate` | Alias kompatibilitas evaluasi lama | `evaluation:submit` |
-| GET, POST | `/api/users`; PATCH `/api/users/:id` | Mengelola akun legacy | `users:manage` |
+| GET, POST | `/api/users`; PATCH `/api/users/:id` | Mengelola akun pengguna | `users:manage` |
 
 Respons paginasi menerima `halaman` (default 1), `batas` (default 25, maksimum 100), dan `cari` (maksimum 120 karakter). Data pelamar, lamaran, hasil, tinjauan, serta riwayat menggunakan `Cache-Control: private, no-store`.
 

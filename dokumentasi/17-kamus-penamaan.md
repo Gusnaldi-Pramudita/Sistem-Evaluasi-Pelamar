@@ -4,14 +4,8 @@ Dokumen ini mencatat perubahan yang benar-benar dilakukan dalam iterasi ini. Bel
 
 | Nama Sebelumnya | Nama Baru | Lokasi File | Jenis Perubahan | Fungsi |
 |---|---|---|---|---|
-| `/api/evaluate` sebagai endpoint utama yang dipanggil antarmuka | `/api/evaluasi/proses` sebagai endpoint antarmuka; `/api/evaluate` tetap alias | `src/app/api/evaluate/route.ts`, `src/app/api/evaluasi/proses/route.ts`, `src/app/(workspace)/evaluasi/EvaluasiClient.tsx` | API internal, kompatibilitas dipertahankan | Mengirim CV untuk evaluasi n8n |
-| `webhookUrl` | `urlWebhook` | `src/app/api/evaluate/route.ts` | Variabel internal | URL webhook evaluasi |
-| `maxUploadBytes` | `batasUkuranUnggahByte` | `src/app/api/evaluate/route.ts` | Konstanta internal | Batas ukuran satu berkas |
-| `maxRequestBytes` | `batasUkuranPermintaanByte` | `src/app/api/evaluate/route.ts` | Konstanta internal | Batas ukuran request |
-| `request`, `token`, `user` | `permintaan`, `tokenSesi`, `pengguna` | `src/app/api/evaluate/route.ts` | Parameter/variabel internal | Request, token sesi, dan akun aktif |
-| Pesan `Authentication required` | `Autentikasi diperlukan.` | `src/app/api/evaluate/route.ts` | Pesan kesalahan API | Menjelaskan sesi yang tidak sah |
-| Pesan `Authentication required` | `Autentikasi diperlukan.` | `src/app/api/auth/me/route.ts` | Pesan kesalahan API | Menjelaskan sesi yang tidak sah |
-| `webhookForm`, `position`, `file`, `response` (lokal handler) | `formulirWebhook`, `posisi`, `berkas`, `respons` | `src/app/api/evaluate/route.ts` | Variabel internal | Payload webhook dan respons upstream |
+| `/api/evaluate` (V1, telah dihapus) | `/api/evaluasi/proses` | `src/app/api/evaluasi/proses/route.ts`, `src/app/(workspace)/evaluasi/EvaluasiClient.tsx` | Penggantian endpoint ke alur PostgreSQL + n8n V2 | Menyimpan riwayat automasi lalu memicu workflow n8n |
+| `Authentication required` | `Autentikasi diperlukan.` | `src/app/api/auth/me/route.ts`, `src/autentikasi/otorisasi-api.ts` | Pesan kesalahan API | Menjelaskan sesi yang tidak sah |
 
 ## Nama teknis/kontrak yang belum diubah
 

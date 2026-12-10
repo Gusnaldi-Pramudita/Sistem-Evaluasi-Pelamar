@@ -66,6 +66,8 @@ docker compose run --rm --no-deps migrasi npm run test:integrasi
 
 ## Indeks Dokumentasi Lengkap
 
+Lihat juga [Indeks Direktori Dokumentasi](./dokumentasi/README.md) untuk navigasi seluruh dokumen di dalam folder `dokumentasi/`.
+
 ### Panduan Presentasi & Data Demonstrasi
 - [Panduan Presentasi 16 Langkah & Tanya-Jawab Dosen](./dokumentasi/panduan-demonstrasi.md)
 - [Data Demonstrasi Sintetis (2 Posisi, 3 Profil Fiktif, 3 CV PDF)](./data-demonstrasi/README.md)
@@ -92,6 +94,5 @@ docker compose run --rm --no-deps migrasi npm run test:integrasi
 - [15. Penanganan Masalah](./dokumentasi/15-penanganan-masalah.md)
 - [16. Riwayat Perubahan](./dokumentasi/16-riwayat-perubahan.md)
 - [17. Kamus Penamaan](./dokumentasi/17-kamus-penamaan.md)
-- [18. Laporan Pembersihan Project](./dokumentasi/18-laporan-pembersihan-project.md)
 - [21. Backup dan Recovery](./dokumentasi/21-backup-dan-recovery.md)
 - [Skrip Backup PowerShell](./infrastruktur/skrip/cadangkan-basis-data.ps1) & [Skrip Restore Scratch](./infrastruktur/skrip/uji-pemulihan-scratch.ps1)
